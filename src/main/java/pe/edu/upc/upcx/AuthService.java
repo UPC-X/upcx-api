@@ -1,0 +1,122 @@
+package pe.edu.upc.upcx;
+
+import static pe.edu.upc.upcx.ApiErrors.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import jakarta.servlet.http.HttpServletRequest;
+
+@Service
+class AuthService {
+    private final JdbcClient db;
+    private final JavaMailSender mail;
+    private final String from;
+    private final SecureRandom random = new SecureRandom();
+    private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
+    private final String dummyHash = passwords.encode("invalid-account-timing-pad");
+    record Student(UUID id, String email, String name, String passwordHash, boolean verified) {}
+    record Challenge(UUID id, UUID studentId, String secretHash, Instant expiresAt, int attempts, boolean used) {}
+    AuthService(JdbcClient db, JavaMailSender mail, @Value("${upcx.mail-from}") String from) {
+        this.db = db; this.mail = mail; this.from = from;
+    }
+    static String hash(String value) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
+        catch (Exception e) { throw new IllegalStateException(e); }
+    }
+    String email(String value) {
+        var result = value.strip().toLowerCase(Locale.ROOT);
+        if (result.length() > 254 || !result.matches("[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@upc\\.edu\\.pe")) throw bad("Usa tu correo @upc.edu.pe.");
+        return result;
+    }
+    void password(String value) {
+        if (value.length() < 12 || value.getBytes(StandardCharsets.UTF_8).length > 72) throw bad("La contraseña debe tener al menos 12 caracteres y hasta 72 bytes.");
+    }
+    Optional<Student> find(String email) {
+        return db.sql("SELECT * FROM students WHERE email = ?").param(email).query(Student.class).optional();
+    }
+    @Transactional
+    UUID register(String address, String name, String password) {
+        password(password);
+        var normalized = email(address);
+        // Lock also covers concurrent first registration for the same email.
+        db.sql("SELECT pg_advisory_xact_lock(hashtext(?))").param(normalized).query().singleRow();
+        if (find(normalized).isPresent()) throw conflict("Cuenta registrada. Inicia sesión o solicita recuperar el acceso.");
+        var id = UUID.randomUUID();
+        db.sql("INSERT INTO students(id,email,name,password_hash) VALUES (?,?,?,?)")
+            .params(id, normalized, name.strip(), passwords.encode(password)).update();
+        return send(id, normalized, "verify");
+    }
+    @Transactional
+    UUID request(String address, String purpose) {
+        var normalized = email(address);
+        var student = find(normalized);
+        if (student.isEmpty() || (purpose.equals("verify") && student.get().verified())) return UUID.randomUUID();
+        db.sql("SELECT id FROM students WHERE id = ? FOR UPDATE").param(student.get().id()).query().singleRow();
+        var recent = db.sql("SELECT count(*) FROM challenges WHERE student_id = ? AND created_at > now() - interval '1 minute'")
+            .param(student.get().id()).query(Integer.class).single();
+        if (recent > 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Espera un minuto antes de solicitar otro código.");
+        return send(student.get().id(), normalized, purpose);
+    }
+    UUID send(UUID student, String email, String purpose) {
+        var id = UUID.randomUUID();
+        var code = String.format("%06d", random.nextInt(1_000_000));
+        db.sql("UPDATE challenges SET used = true WHERE student_id = ? AND purpose = ?").params(student, purpose).update();
+        db.sql("INSERT INTO challenges(id,student_id,purpose,secret_hash,expires_at) VALUES (?,?,?,?,now() + interval '10 minutes')")
+            .params(id, student, purpose, passwords.encode(code)).update();
+        var message = new SimpleMailMessage();
+        message.setFrom(from); message.setTo(email); message.setSubject("UPC-X · " + (purpose.equals("verify") ? "Verifica tu correo" : "Recupera tu acceso"));
+        message.setText("Tu código UPC-X es: " + code + "\nVence en 10 minutos. No lo compartas.");
+        mail.send(message);
+        return id;
+    }
+    // Failed attempts must commit; do not roll back this transaction for rejected codes.
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    void verify(UUID id, String code, String purpose, String newPassword) {
+        if (purpose.equals("reset")) password(newPassword);
+        var c = db.sql("SELECT * FROM challenges WHERE id = ? AND purpose = ? FOR UPDATE")
+            .params(id, purpose).query(Challenge.class).optional().orElseThrow(() -> bad("Código inválido o vencido."));
+        if (c.used() || c.attempts() >= 5 || c.expiresAt().isBefore(Instant.now())) throw bad("Código inválido o vencido. Solicita uno nuevo.");
+        db.sql("UPDATE challenges SET attempts = attempts + 1 WHERE id = ?").param(id).update();
+        if (!passwords.matches(code, c.secretHash())) throw bad("Código inválido o vencido.");
+        db.sql("UPDATE challenges SET used = true WHERE id = ?").param(id).update();
+        if (purpose.equals("verify")) db.sql("UPDATE students SET verified = true WHERE id = ?").param(c.studentId()).update();
+        else {
+            db.sql("UPDATE students SET password_hash = ? WHERE id = ?").params(passwords.encode(newPassword), c.studentId()).update();
+            db.sql("DELETE FROM sessions WHERE student_id = ?").param(c.studentId()).update();
+        }
+    }
+    String login(String address, String password) {
+        var student = find(email(address));
+        var matches = passwords.matches(password, student.map(Student::passwordHash).orElse(dummyHash));
+        if (!matches || student.isEmpty() || !student.get().verified()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas o correo sin verificar.");
+        var bytes = new byte[32]; random.nextBytes(bytes);
+        var token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        db.sql("INSERT INTO sessions(token_hash,student_id,expires_at) VALUES (?,?,now() + interval '12 hours')")
+            .params(hash(token), student.get().id()).update();
+        return token;
+    }
+    String token(HttpServletRequest req) {
+        var header = req.getHeader("Authorization");
+        if (header != null && header.startsWith("Bearer ")) return header.substring(7);
+        if (req.getCookies() != null) for (var cookie : req.getCookies()) if (cookie.getName().equals("upcx_session")) return cookie.getValue();
+        return "";
+    }
+    Student current(HttpServletRequest req) {
+        return db.sql("SELECT s.* FROM students s JOIN sessions t ON t.student_id=s.id WHERE t.token_hash=? AND t.expires_at>now() AND s.verified")
+            .param(hash(token(req))).query(Student.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Inicia sesión para continuar."));
+    }
+    void logout(HttpServletRequest req) { db.sql("DELETE FROM sessions WHERE token_hash=?").param(hash(token(req))).update(); }
+    Map<String,Object> profile(Student s) { return Map.of("id", s.id(), "email", s.email(), "name", s.name()); }
+}

@@ -1,0 +1,39 @@
+package pe.edu.upc.upcx;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.*;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api")
+class MarketController {
+    final Marketplace market; final AuthService auth;
+    MarketController(Marketplace market, AuthService auth) { this.market=market; this.auth=auth; }
+    record ListingInput(@NotBlank @Size(max=100) String title, @NotBlank @Size(max=2000) String description,
+        @NotNull @DecimalMin("0.01") @DecimalMax("99999999.99") @Digits(integer=8,fraction=2) BigDecimal price,
+        @NotBlank String campus, @NotBlank String category, @NotBlank String condition, @NotNull UUID imageId) {}
+    record MessageInput(@NotBlank @Size(max=2000) String content) {}
+    record DealInput(@NotNull @DecimalMin("0.01") @DecimalMax("99999999.99") @Digits(integer=8,fraction=2) BigDecimal price,
+        @NotBlank String campus, @NotBlank @Size(max=200) String meetingPoint, @NotNull OffsetDateTime meetingAt) {}
+    record ReviewInput(@Min(1) @Max(5) int rating, @NotBlank @Size(max=1000) String comment) {}
+    @GetMapping("/listings") Object listings(HttpServletRequest req, @RequestParam(defaultValue="") String q,
+        @RequestParam(defaultValue="") String campus, @RequestParam(defaultValue="") String category) {
+        auth.current(req); return market.listings(q,campus,category);
+    }
+    @PostMapping("/listings") Object publish(HttpServletRequest req, @Valid @RequestBody ListingInput input) { return market.publish(auth.current(req).id(), input); }
+    @PostMapping("/listings/{id}/contact") Object contact(HttpServletRequest req, @PathVariable UUID id) { return market.contact(auth.current(req).id(),id); }
+    @GetMapping("/conversations") Object conversations(HttpServletRequest req) { return market.conversations(auth.current(req).id()); }
+    @GetMapping("/conversations/{id}") Object conversation(HttpServletRequest req, @PathVariable UUID id) { return market.detail(auth.current(req).id(),id); }
+    @PostMapping("/conversations/{id}/messages") Object message(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody MessageInput input) {
+        var user = auth.current(req).id(); market.message(user,id,input.content()); return market.detail(user,id);
+    }
+    @PostMapping("/conversations/{id}/deal") Object deal(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody DealInput input) { return market.propose(auth.current(req).id(),id,input); }
+    @PostMapping("/conversations/{id}/deal/{action}") Object transition(HttpServletRequest req, @PathVariable UUID id, @PathVariable String action) { return market.transition(auth.current(req).id(),id,action); }
+    @PostMapping("/conversations/{id}/reviews") Object review(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody ReviewInput input) {
+        var user=auth.current(req).id(); market.review(user,id,input.rating(),input.comment()); return market.detail(user,id);
+    }
+}
