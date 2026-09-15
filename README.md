@@ -44,3 +44,7 @@ Destino elegido: Render + Neon, fotos en R2 y correo Resend. Esta entrega funcio
 Para correo SMTP externo, usar `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_AUTH=true`, `MAIL_TLS=true` y `MAIL_FROM` verificado. La integración específica con la API de Resend queda pendiente. Configurar `DB_URL` con TLS para Neon, credenciales de entorno, `WEB_ORIGIN` exacto y cookie segura.
 
 Alcance pendiente: edición/retirada de avisos, ofertas continuas/servicios, favoritos, evidencia opcional de pago, perfiles públicos completos, soporte/reportes, i18n y el resto del backlog. La conversación registra mensajes mediante refresco periódico; no usa WebSocket. Una conversación permite un único acuerdo, incluso después de cancelarlo, conforme al modelo inicial.
+
+## Estado de publicación
+
+El código está publicado en `main` y `develop`. Los workflows están preparados en la rama local `feature/ci`; GitHub rechazó subirlos porque la credencial actual solo tiene `repo` y necesita además `workflow`. Las verificaciones descritas se ejecutaron localmente. No hay todavía una ejecución de CI remota verificada.
