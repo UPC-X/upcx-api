@@ -6,11 +6,8 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,15 +17,14 @@ import jakarta.servlet.http.HttpServletRequest;
 @Service
 class AuthService {
     private final JdbcClient db;
-    private final JavaMailSender mail;
-    private final String from;
+    private final OtpMailer mail;
     private final SecureRandom random = new SecureRandom();
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
     private final String dummyHash = passwords.encode("invalid-account-timing-pad");
     record Student(UUID id, String email, String name, String passwordHash, boolean verified) {}
     record Challenge(UUID id, UUID studentId, String secretHash, Instant expiresAt, int attempts, boolean used) {}
-    AuthService(JdbcClient db, JavaMailSender mail, @Value("${upcx.mail-from}") String from) {
-        this.db = db; this.mail = mail; this.from = from;
+    AuthService(JdbcClient db, OtpMailer mail) {
+        this.db = db; this.mail = mail;
     }
     static String hash(String value) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); }
@@ -45,6 +41,9 @@ class AuthService {
     Optional<Student> find(String email) {
         return db.sql("SELECT * FROM students WHERE email = ?").param(email).query(Student.class).optional();
     }
+    Optional<Student> findLocked(String email) {
+        return db.sql("SELECT * FROM students WHERE email = ? FOR UPDATE").param(email).query(Student.class).optional();
+    }
     @Transactional
     UUID register(String address, String name, String password) {
         password(password);
@@ -60,30 +59,31 @@ class AuthService {
     @Transactional
     UUID request(String address, String purpose) {
         var normalized = email(address);
-        var student = find(normalized);
+        var student = findLocked(normalized);
         if (student.isEmpty() || (purpose.equals("verify") && student.get().verified())) return UUID.randomUUID();
-        db.sql("SELECT id FROM students WHERE id = ? FOR UPDATE").param(student.get().id()).query().singleRow();
         var recent = db.sql("SELECT count(*) FROM challenges WHERE student_id = ? AND created_at > now() - interval '1 minute'")
             .param(student.get().id()).query(Integer.class).single();
         if (recent > 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Espera un minuto antes de solicitar otro código.");
         return send(student.get().id(), normalized, purpose);
     }
     UUID send(UUID student, String email, String purpose) {
+        // All account operations lock the student before touching any challenge.
+        db.sql("SELECT id FROM students WHERE id = ? FOR UPDATE").param(student).query().singleRow();
         var id = UUID.randomUUID();
         var code = String.format("%06d", random.nextInt(1_000_000));
         db.sql("UPDATE challenges SET used = true WHERE student_id = ? AND purpose = ?").params(student, purpose).update();
         db.sql("INSERT INTO challenges(id,student_id,purpose,secret_hash,expires_at) VALUES (?,?,?,?,now() + interval '10 minutes')")
             .params(id, student, purpose, passwords.encode(code)).update();
-        var message = new SimpleMailMessage();
-        message.setFrom(from); message.setTo(email); message.setSubject("UPC-X · " + (purpose.equals("verify") ? "Verifica tu correo" : "Recupera tu acceso"));
-        message.setText("Tu código UPC-X es: " + code + "\nVence en 10 minutos. No lo compartas.");
-        mail.send(message);
+        mail.send(id, email, purpose, code);
         return id;
     }
     // Failed attempts must commit; do not roll back this transaction for rejected codes.
     @Transactional(noRollbackFor = ResponseStatusException.class)
     void verify(UUID id, String code, String purpose, String newPassword) {
         if (purpose.equals("reset")) password(newPassword);
+        var student = db.sql("SELECT student_id FROM challenges WHERE id = ? AND purpose = ?")
+            .params(id, purpose).query(UUID.class).optional().orElseThrow(() -> bad("Código inválido o vencido."));
+        db.sql("SELECT id FROM students WHERE id = ? FOR UPDATE").param(student).query().singleRow();
         var c = db.sql("SELECT * FROM challenges WHERE id = ? AND purpose = ? FOR UPDATE")
             .params(id, purpose).query(Challenge.class).optional().orElseThrow(() -> bad("Código inválido o vencido."));
         if (c.used() || c.attempts() >= 5 || c.expiresAt().isBefore(Instant.now())) throw bad("Código inválido o vencido. Solicita uno nuevo.");
@@ -96,8 +96,10 @@ class AuthService {
             db.sql("DELETE FROM sessions WHERE student_id = ?").param(c.studentId()).update();
         }
     }
+    @Transactional
     String login(String address, String password) {
-        var student = find(email(address));
+        // Serialize password validation and session creation with password resets.
+        var student = findLocked(email(address));
         var matches = passwords.matches(password, student.map(Student::passwordHash).orElse(dummyHash));
         if (!matches || student.isEmpty() || !student.get().verified()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas o correo sin verificar.");
         var bytes = new byte[32]; random.nextBytes(bytes);

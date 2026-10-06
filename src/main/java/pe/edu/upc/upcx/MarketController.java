@@ -21,12 +21,31 @@ class MarketController {
         @NotBlank String campus, @NotBlank @Size(max=200) String meetingPoint, @NotNull OffsetDateTime meetingAt) {}
     record ReviewInput(@Min(1) @Max(5) int rating, @NotBlank @Size(max=1000) String comment) {}
     @GetMapping("/listings") Object listings(HttpServletRequest req, @RequestParam(defaultValue="") String q,
-        @RequestParam(defaultValue="") String campus, @RequestParam(defaultValue="") String category) {
-        auth.current(req); return market.listings(q,campus,category);
+        @RequestParam(defaultValue="") String campus, @RequestParam(defaultValue="") String category,
+        @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        auth.current(req); return market.listings(q,campus,category,limit,offset);
     }
     @PostMapping("/listings") Object publish(HttpServletRequest req, @Valid @RequestBody ListingInput input) { return market.publish(auth.current(req).id(), input); }
+    @GetMapping("/listings/{id}") Object listing(HttpServletRequest req, @PathVariable UUID id) { return market.listing(auth.current(req).id(),id); }
+    @GetMapping("/me/listings") Object ownListings(HttpServletRequest req, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        return market.ownListings(auth.current(req).id(),limit,offset);
+    }
+    @PutMapping("/listings/{id}") Object updateListing(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody ListingInput input) { return market.updateListing(auth.current(req).id(),id,input); }
+    @DeleteMapping("/listings/{id}") Object withdrawListing(HttpServletRequest req, @PathVariable UUID id) { return market.withdrawListing(auth.current(req).id(),id); }
+    @GetMapping("/me/favorites") Object favorites(HttpServletRequest req, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        return market.favorites(auth.current(req).id(),limit,offset);
+    }
+    @PutMapping("/me/favorites/{id}") Object favorite(HttpServletRequest req, @PathVariable UUID id) { return market.favorite(auth.current(req).id(),id); }
+    @DeleteMapping("/me/favorites/{id}") Object unfavorite(HttpServletRequest req, @PathVariable UUID id) {
+        market.unfavorite(auth.current(req).id(),id); return Map.of("message","Aviso retirado de favoritos.");
+    }
+    @GetMapping("/students/{id}") Object studentProfile(HttpServletRequest req, @PathVariable UUID id, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        auth.current(req); return market.studentProfile(id,limit,offset);
+    }
     @PostMapping("/listings/{id}/contact") Object contact(HttpServletRequest req, @PathVariable UUID id) { return market.contact(auth.current(req).id(),id); }
-    @GetMapping("/conversations") Object conversations(HttpServletRequest req) { return market.conversations(auth.current(req).id()); }
+    @GetMapping("/conversations") Object conversations(HttpServletRequest req, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        return market.conversations(auth.current(req).id(),limit,offset);
+    }
     @GetMapping("/conversations/{id}") Object conversation(HttpServletRequest req, @PathVariable UUID id) { return market.detail(auth.current(req).id(),id); }
     @PostMapping("/conversations/{id}/messages") Object message(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody MessageInput input) {
         var user = auth.current(req).id(); market.message(user,id,input.content()); return market.detail(user,id);

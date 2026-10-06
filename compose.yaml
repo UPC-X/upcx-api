@@ -6,7 +6,7 @@ services:
       POSTGRES_DB: upcx
       POSTGRES_USER: upcx
       POSTGRES_PASSWORD: ${DB_PASSWORD:-upcx-local-only}
-    ports: ["127.0.0.1:55432:5432"]
+    ports: ["127.0.0.1:${DB_LOCAL_PORT:-54332}:5432"]
     volumes: ["postgres-data:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U upcx -d upcx"]
