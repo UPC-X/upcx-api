@@ -3,7 +3,7 @@ services:
     name: upcx-api
     runtime: docker
     plan: free
-    region: virginia
+    region: ohio
     branch: main
     dockerfilePath: ./Dockerfile
     healthCheckPath: /actuator/health/liveness
