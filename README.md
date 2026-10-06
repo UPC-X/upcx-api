@@ -49,13 +49,13 @@ Maven necesita PostgreSQL. Los recorridos HTTP necesitan API y Mailpit; crean da
 
 ## Render Free + Neon + R2 + Resend
 
-`render.yaml` prepara Docker, región Virginia, `api.upcx.tech`, perfil `production`, salud de proceso y despliegue tras CI. Crear el servicio mediante Blueprint y conectar el repositorio privado. `WEB_ORIGIN=https://app.upcx.tech`: publicar la web bajo ese mismo sitio para conservar la cookie.
+`render.yaml` prepara Docker, región Ohio junto a Neon, `api.upcx.tech`, perfil `production`, salud de proceso y despliegue tras CI. Crear el servicio mediante Blueprint y conectar el repositorio privado. `WEB_ORIGIN=https://app.upcx.tech`: publicar la web bajo ese mismo sitio para conservar la cookie.
 
 Configurar secretos de Render:
 
 | Variable | Valor |
 |---|---|
-| `DB_URL` | JDBC de Neon con TLS: `jdbc:postgresql://HOST/upcx?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&channelBinding=require` |
+| `DB_URL` | JDBC directo de Neon con TLS: `jdbc:postgresql://HOST:5432/neondb?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&channelBinding=require`; elegir el hostname sin `-pooler` para Flyway. Hikari limita las conexiones de la API. |
 | `DB_USER`, `DB_PASSWORD` | Credenciales Neon |
 | `R2_ENDPOINT` | Endpoint S3 HTTPS de R2 |
 | `R2_BUCKET` | `upcx-media`, privado |
