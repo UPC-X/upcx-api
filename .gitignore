@@ -36,3 +36,4 @@ build/
 .env.*
 !.env.example
 uploads/
+__pycache__/

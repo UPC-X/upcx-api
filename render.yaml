@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: upcx-api
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health/liveness
+    autoDeployTrigger: checksPass
+    domains:
+      - api.upcx.tech
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: production
+      - key: WEB_ORIGIN
+        value: https://app.upcx.tech
+      - key: MAIL_FROM
+        value: no-reply@notifications.upcx.tech
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_BUCKET
+        value: upcx-media
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false

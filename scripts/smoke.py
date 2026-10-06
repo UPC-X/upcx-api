@@ -19,14 +19,28 @@ class Client:
    r=self.opener.open(req);code=r.status;data=r.read()
   except urllib.error.HTTPError as e:code=e.code;data=e.read()
   assert code==status,(path,code,status,data[:300])
-  try:return json.loads(data) if data else None
+  try:
+   result=json.loads(data) if data else None
+   if os.getenv('UPCX_VALIDATE_CONTRACT') and code<400:
+    from check_contract import validate_response
+    validate_response(path,req.method,code,result)
+   return result
   except json.JSONDecodeError:return data.decode()
- def upload(self):
+ def multipart(self,path='/images',content=PNG,status=200):
   boundary='upcx'+uuid.uuid4().hex
-  data=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="test.png"\r\nContent-Type: image/png\r\n\r\n').encode()+PNG+f'\r\n--{boundary}--\r\n'.encode()
+  data=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="test.png"\r\nContent-Type: image/png\r\n\r\n').encode()+content+f'\r\n--{boundary}--\r\n'.encode()
   h={'X-UPCX-Client':self.kind,'Content-Type':'multipart/form-data; boundary='+boundary}
   if self.token:h['Authorization']='Bearer '+self.token
-  return json.load(self.opener.open(urllib.request.Request(API+'/api/images',data=data,headers=h)))['id']
+  try:
+   r=self.opener.open(urllib.request.Request(API+'/api'+path,data=data,headers=h));code=r.status;data=r.read()
+  except urllib.error.HTTPError as e:code=e.code;data=e.read()
+  assert code==status,(path,code,status,data[:300])
+  result=json.loads(data) if data else None
+  if os.getenv('UPCX_VALIDATE_CONTRACT') and code<400:
+   from check_contract import validate_response
+   validate_response(path,'POST',code,result)
+  return result
+ def upload(self):return self.multipart()['id']
 def mail_code(email):
  for _ in range(30):
   messages=json.load(urllib.request.urlopen(MAIL+'/api/v1/messages'))['messages']
