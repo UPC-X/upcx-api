@@ -2,12 +2,17 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.1.0",
-    "description": "Primer incremento local. Respuestas de filas persistidas usan snake_case; entradas usan camelCase. Pago externo."
+    "version": "0.2.0",
+    "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de negocio usan {message}; los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
   },
   "servers": [
     {
-      "url": "http://localhost:8080/api"
+      "url": "https://api.upcx.tech/api",
+      "description": "Producción"
+    },
+    {
+      "url": "http://localhost:8080/api",
+      "description": "Desarrollo local"
     }
   ],
   "security": [
@@ -52,7 +57,8 @@
           "password": {
             "type": "string",
             "minLength": 12,
-            "maxLength": 72
+            "maxLength": 72,
+            "description": "Mínimo 12 caracteres y máximo 72 bytes UTF-8."
           }
         }
       },
@@ -121,7 +127,8 @@
           "password": {
             "type": "string",
             "minLength": 12,
-            "maxLength": 72
+            "maxLength": 72,
+            "description": "Mínimo 12 caracteres y máximo 72 bytes UTF-8."
           }
         }
       },
@@ -250,6 +257,1091 @@
             "maxLength": 1000
           }
         }
+      },
+      "MessageResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "description": "Errores de negocio o proveedor manejados por la API. Los rechazos de CORS y de la capa HTTP pueden tener un cuerpo distinto."
+      },
+      "ChallengeResponse": {
+        "type": "object",
+        "required": [
+          "challengeId"
+        ],
+        "properties": {
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MobileSession": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Token opaco; guardar en almacenamiento seguro del dispositivo."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoginResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MessageResponse"
+          },
+          {
+            "$ref": "#/components/schemas/MobileSession"
+          }
+        ],
+        "description": "Con X-UPCX-Client=web devuelve message y Set-Cookie; con mobile devuelve token."
+      },
+      "AuthProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ListingRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "seller_id",
+          "title",
+          "description",
+          "price",
+          "campus",
+          "category",
+          "condition",
+          "image_id",
+          "status",
+          "created_at",
+          "reserved_deal_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seller_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01
+          },
+          "campus": {
+            "type": "string",
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Tecnología",
+              "Libros",
+              "Ropa",
+              "Otros"
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "Nuevo",
+              "Usado"
+            ]
+          },
+          "image_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "reserved",
+              "sold",
+              "withdrawn"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reserved_deal_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "description": "Respuesta de publicación. La URL de la foto es /api/images/{image_id}."
+      },
+      "ListingWithSeller": {
+        "type": "object",
+        "required": [
+          "id",
+          "seller_id",
+          "title",
+          "description",
+          "price",
+          "campus",
+          "category",
+          "condition",
+          "image_id",
+          "status",
+          "created_at",
+          "reserved_deal_id",
+          "seller_name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seller_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01
+          },
+          "campus": {
+            "type": "string",
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Tecnología",
+              "Libros",
+              "Ropa",
+              "Otros"
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "Nuevo",
+              "Usado"
+            ]
+          },
+          "image_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "reserved",
+              "sold",
+              "withdrawn"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reserved_deal_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "seller_name": {
+            "type": "string"
+          }
+        }
+      },
+      "FavoriteListing": {
+        "type": "object",
+        "required": [
+          "id",
+          "seller_id",
+          "title",
+          "description",
+          "price",
+          "campus",
+          "category",
+          "condition",
+          "image_id",
+          "status",
+          "created_at",
+          "reserved_deal_id",
+          "seller_name",
+          "favorited_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seller_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01
+          },
+          "campus": {
+            "type": "string",
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Tecnología",
+              "Libros",
+              "Ropa",
+              "Otros"
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "Nuevo",
+              "Usado"
+            ]
+          },
+          "image_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "reserved",
+              "sold",
+              "withdrawn"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reserved_deal_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "seller_name": {
+            "type": "string"
+          },
+          "favorited_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConversationRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "listing_id",
+          "buyer_id",
+          "created_at",
+          "last_activity_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "buyer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "Respuesta al abrir o recuperar una conversación del aviso disponible."
+      },
+      "ConversationSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "listing_id",
+          "buyer_id",
+          "created_at",
+          "last_activity_at",
+          "title",
+          "seller_name",
+          "buyer_name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "buyer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "seller_name": {
+            "type": "string"
+          },
+          "buyer_name": {
+            "type": "string"
+          }
+        }
+      },
+      "MessageRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "sender_id",
+          "content",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sender_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DealRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "price",
+          "campus",
+          "meeting_point",
+          "meeting_at",
+          "buyer_accepted",
+          "seller_accepted",
+          "buyer_confirmed",
+          "seller_confirmed",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01
+          },
+          "campus": {
+            "type": "string",
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa"
+            ]
+          },
+          "meeting_point": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "meeting_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "buyer_accepted": {
+            "type": "boolean"
+          },
+          "seller_accepted": {
+            "type": "boolean"
+          },
+          "buyer_confirmed": {
+            "type": "boolean"
+          },
+          "seller_confirmed": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "agreed",
+              "completed",
+              "cancelled"
+            ]
+          }
+        }
+      },
+      "NullableDealRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "price",
+          "campus",
+          "meeting_point",
+          "meeting_at",
+          "buyer_accepted",
+          "seller_accepted",
+          "buyer_confirmed",
+          "seller_confirmed",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01
+          },
+          "campus": {
+            "type": "string",
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa"
+            ]
+          },
+          "meeting_point": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "meeting_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "buyer_accepted": {
+            "type": "boolean"
+          },
+          "seller_accepted": {
+            "type": "boolean"
+          },
+          "buyer_confirmed": {
+            "type": "boolean"
+          },
+          "seller_confirmed": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "agreed",
+              "completed",
+              "cancelled"
+            ]
+          }
+        },
+        "nullable": true,
+        "description": "null cuando la conversación todavía no tiene acuerdo. Se permite un único acuerdo por conversación, incluso si se cancela."
+      },
+      "ReviewRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "deal_id",
+          "reviewer_id",
+          "rating",
+          "comment",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PublicReview": {
+        "type": "object",
+        "required": [
+          "id",
+          "reviewer_id",
+          "rating",
+          "comment",
+          "created_at",
+          "reviewer_name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewer_name": {
+            "type": "string"
+          }
+        }
+      },
+      "PublicProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "rating",
+          "review_count",
+          "reviews"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Promedio de reseñas recibidas; 0 si no hay reseñas."
+          },
+          "review_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicReview"
+            }
+          }
+        }
+      },
+      "ConversationDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "listing_id",
+          "buyer_id",
+          "created_at",
+          "last_activity_at",
+          "seller_id",
+          "title",
+          "campus",
+          "price",
+          "listing_status",
+          "seller_name",
+          "buyer_name",
+          "messages",
+          "deal",
+          "reviews"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "buyer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seller_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "campus": {
+            "type": "string",
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa"
+            ]
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01
+          },
+          "listing_status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "reserved",
+              "sold",
+              "withdrawn"
+            ]
+          },
+          "seller_name": {
+            "type": "string"
+          },
+          "buyer_name": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageRecord"
+            }
+          },
+          "deal": {
+            "$ref": "#/components/schemas/NullableDealRecord"
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewRecord"
+            }
+          }
+        }
+      },
+      "ImageUpload": {
+        "type": "object",
+        "required": [
+          "id",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "description": "Ruta relativa de la imagen pública, /api/images/{id}."
+          }
+        }
+      },
+      "PaymentEvidence": {
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "deal_id",
+          "author_id",
+          "image_id",
+          "image_url",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "author_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "image_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "image_url": {
+            "type": "string",
+            "description": "Ruta privada /api/payment-evidences/{id}/image; exige la sesión de un participante."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "Archivo opcional aportado por un participante. No acredita, verifica ni procesa pagos."
+      },
+      "OpenApiDocument": {
+        "type": "object",
+        "required": [
+          "openapi",
+          "info",
+          "servers",
+          "security",
+          "components",
+          "paths"
+        ],
+        "properties": {
+          "openapi": {
+            "type": "string",
+            "example": "3.0.3"
+          },
+          "info": {
+            "type": "object",
+            "required": [
+              "title",
+              "version",
+              "description"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string",
+                "example": "0.2.0"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "description": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "security": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "components": {
+            "type": "object",
+            "required": [
+              "securitySchemes",
+              "schemas"
+            ],
+            "properties": {
+              "securitySchemes": {
+                "type": "object"
+              },
+              "schemas": {
+                "type": "object"
+              },
+              "parameters": {
+                "type": "object"
+              },
+              "responses": {
+                "type": "object"
+              }
+            }
+          },
+          "paths": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          }
+        },
+        "description": "Documento OpenAPI publicado por la API, generado desde la misma fuente de contrato incluida en el artefacto."
+      }
+    },
+    "parameters": {
+      "Client": {
+        "in": "header",
+        "name": "X-UPCX-Client",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "web",
+            "mobile"
+          ]
+        }
+      },
+      "Id": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "Limit": {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 100
+        }
+      },
+      "Offset": {
+        "in": "query",
+        "name": "offset",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Campos o estado de entrada inválidos; errores de negocio usan message.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Sesión ausente, vencida o credenciales rechazadas.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Recurso no encontrado o no visible para esta cuenta.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Conflicto con el estado actual del recurso.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error413": {
+        "description": "Archivo o solicitud supera el tamaño permitido. Este rechazo puede ocurrir en la capa multipart antes del controlador y devolver un cuerpo HTTP distinto de {message}."
+      },
+      "Error429": {
+        "description": "Demasiados intentos; respetar el enfriamiento indicado.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "Segundos de espera cuando el limitador por IP emite este encabezado. El enfriamiento OTP puede no incluirlo.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Proveedor de correo o almacenamiento temporalmente no disponible; mensaje sanitizado.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Cuenta sin permiso, encabezado X-UPCX-Client ausente/inválido o CORS rechazado. Los rechazos de la capa HTTP/CORS pueden devolver texto u otro cuerpo."
       }
     }
   },
@@ -260,42 +1352,37 @@
         "operationId": "post_auth_register",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
-          },
-          "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error400"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
+            "$ref": "#/components/responses/Error403"
           },
           "409": {
-            "description": "Conflicto de estado"
+            "$ref": "#/components/responses/Error409"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "security": [],
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -310,46 +1397,46 @@
     },
     "/auth/login": {
       "post": {
-        "summary": "Cookie web o token móvil según X-UPCX-Client",
+        "summary": "Iniciar sesión web o móvil",
         "operationId": "post_auth_login",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Solo cliente web: upcx_session; HttpOnly; Secure en producción; SameSite=Lax; Path=/api; duración 12 horas.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
+            "$ref": "#/components/responses/Error403"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error429"
           }
         },
-        "security": [],
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -364,46 +1451,35 @@
     },
     "/auth/verify": {
       "post": {
-        "summary": "Verificar correo con código",
+        "summary": "Verificar correo institucional",
         "operationId": "post_auth_verify",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
-          },
-          "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error400"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
+            "$ref": "#/components/responses/Error403"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error429"
           }
         },
-        "security": [],
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -418,46 +1494,38 @@
     },
     "/auth/resend": {
       "post": {
-        "summary": "Reenviar código; espera mínima de un minuto",
+        "summary": "Reenviar código de verificación",
         "operationId": "post_auth_resend",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
-          },
-          "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error400"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
+            "$ref": "#/components/responses/Error403"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "security": [],
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -472,46 +1540,38 @@
     },
     "/auth/forgot": {
       "post": {
-        "summary": "Solicitar recuperación; respuesta genérica",
+        "summary": "Solicitar código de recuperación",
         "operationId": "post_auth_forgot",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
-          },
-          "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error400"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
+            "$ref": "#/components/responses/Error403"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
-        "security": [],
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -526,46 +1586,35 @@
     },
     "/auth/reset": {
       "post": {
-        "summary": "Cambiar contraseña y revocar sesiones",
+        "summary": "Restablecer contraseña y revocar sesiones",
         "operationId": "post_auth_reset",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
-          },
-          "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error400"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
+            "$ref": "#/components/responses/Error403"
           },
           "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error429"
           }
         },
-        "security": [],
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -580,29 +1629,24 @@
     },
     "/auth/me": {
       "get": {
-        "summary": "Identidad de la sesión",
+        "summary": "Consultar cuenta autenticada",
         "operationId": "get_auth_me",
         "responses": {
           "200": {
-            "description": "Operación completada"
-          },
-          "400": {
-            "description": "Validación rechazada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthProfile"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error403"
           }
         },
         "parameters": []
@@ -610,95 +1654,101 @@
     },
     "/auth/logout": {
       "post": {
-        "summary": "Revocar sesión actual",
+        "summary": "Revocar sesión recibida",
         "operationId": "post_auth_logout",
         "responses": {
           "200": {
-            "description": "Operación completada"
-          },
-          "400": {
-            "description": "Validación rechazada"
-          },
-          "401": {
-            "description": "Sesión ausente o vencida"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expira upcx_session con Max-Age=0.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error403"
           }
         },
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
-        ]
+        ],
+        "security": [],
+        "description": "Idempotente aunque no se reciba una sesión. Borra la cookie web."
       }
     },
     "/listings": {
       "get": {
-        "summary": "Consultar hasta 100 avisos recientes",
+        "summary": "Buscar avisos no retirados",
         "operationId": "get_listings",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListingWithSeller"
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error403"
           }
         },
         "parameters": [
           {
             "in": "query",
             "name": "q",
+            "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "default": ""
             }
           },
           {
             "in": "query",
             "name": "campus",
+            "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "default": ""
             }
           },
           {
             "in": "query",
             "name": "category",
+            "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "default": ""
             }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
           }
         ]
       },
@@ -707,39 +1757,31 @@
         "operationId": "post_listings",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingRecord"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error404"
           }
         },
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
         "requestBody": {
@@ -754,176 +1796,463 @@
         }
       }
     },
+    "/listings/{id}": {
+      "get": {
+        "summary": "Consultar detalle de aviso",
+        "operationId": "get_listing",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingWithSeller"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "description": "Un aviso retirado solo es visible para su dueño."
+      },
+      "put": {
+        "summary": "Editar aviso propio disponible",
+        "operationId": "put_listing",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingWithSeller"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Listing"
+              }
+            }
+          }
+        },
+        "description": "Reemplaza los campos editables del aviso. Requiere imagen pública propia y ausencia de acuerdos proposed/agreed. No permite avisos reservados, vendidos o retirados."
+      },
+      "delete": {
+        "summary": "Retirar aviso propio",
+        "operationId": "delete_listing",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingWithSeller"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "description": "Retiro lógico idempotente: conserva datos e historial y asigna status=withdrawn. Rechaza avisos reservados, vendidos o con acuerdos proposed/agreed."
+      }
+    },
+    "/me/listings": {
+      "get": {
+        "summary": "Consultar publicaciones propias",
+        "operationId": "get_my_listings",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListingWithSeller"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ],
+        "description": "Incluye avisos retirados, reservados y vendidos."
+      }
+    },
+    "/me/favorites": {
+      "get": {
+        "summary": "Consultar favoritos propios",
+        "operationId": "get_my_favorites",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FavoriteListing"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ],
+        "description": "Omite avisos retirados; conserva los demás estados."
+      }
+    },
+    "/me/favorites/{id}": {
+      "put": {
+        "summary": "Guardar aviso en favoritos",
+        "operationId": "put_my_favorite",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingWithSeller"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "description": "Idempotente. Un aviso retirado no se puede guardar."
+      },
+      "delete": {
+        "summary": "Quitar aviso de favoritos",
+        "operationId": "delete_my_favorite",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "description": "Idempotente aunque el favorito o el aviso no exista."
+      }
+    },
+    "/students/{id}": {
+      "get": {
+        "summary": "Consultar perfil y reputación de estudiante",
+        "operationId": "get_student_profile",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ],
+        "description": "Visible para usuarios autenticados; no expone correo ni identificadores de acuerdos. limit y offset paginan reviews; rating y review_count consideran todas las reseñas recibidas."
+      }
+    },
     "/listings/{id}/contact": {
       "post": {
         "summary": "Abrir conversación con vendedor",
         "operationId": "post_listings_id_contact",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationRecord"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error409"
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Id"
           },
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
-        ]
+        ],
+        "description": "Solo avisos disponibles. Conserva una conversación por aviso y comprador."
       }
     },
     "/conversations": {
       "get": {
-        "summary": "Conversaciones del estudiante",
+        "summary": "Consultar conversaciones propias por actividad reciente",
         "operationId": "get_conversations",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConversationSummary"
+                  }
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
-          }
-        },
-        "parameters": []
-      }
-    },
-    "/conversations/{id}": {
-      "get": {
-        "summary": "Mensajes, acuerdo y reseñas del participante",
-        "operationId": "get_conversations_id",
-        "responses": {
-          "200": {
-            "description": "Operación completada"
-          },
-          "400": {
-            "description": "Validación rechazada"
-          },
-          "401": {
-            "description": "Sesión ausente o vencida"
-          },
-          "403": {
-            "description": "Permisos insuficientes o protección CSRF"
-          },
-          "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error403"
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
           }
         ]
       }
     },
-    "/conversations/{id}/messages": {
-      "post": {
-        "summary": "Enviar mensaje",
-        "operationId": "post_conversations_id_messages",
+    "/conversations/{id}": {
+      "get": {
+        "summary": "Consultar mensajes, acuerdo y reseñas",
+        "operationId": "get_conversations_id",
         "responses": {
           "200": {
-            "description": "Operación completada"
-          },
-          "400": {
-            "description": "Validación rechazada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
-          },
-          "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error404"
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "description": "Solo participantes. Devuelve hasta los últimos 200 mensajes en orden cronológico y un acuerdo o null."
+      }
+    },
+    "/conversations/{id}/messages": {
+      "post": {
+        "summary": "Enviar mensaje como participante",
+        "operationId": "post_conversations_id_messages",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
           }
         ],
         "requestBody": {
@@ -940,52 +2269,41 @@
     },
     "/conversations/{id}/deal": {
       "post": {
-        "summary": "Proponer un encuentro futuro en el campus anunciado",
+        "summary": "Proponer encuentro futuro en campus anunciado",
         "operationId": "post_conversations_id_deal",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error409"
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Id"
           },
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
         "requestBody": {
@@ -997,161 +2315,129 @@
               }
             }
           }
-        }
+        },
+        "description": "Un único acuerdo por conversación, incluso después de cancelarlo. La propuesta acepta automáticamente por quien la crea."
       }
     },
     "/conversations/{id}/deal/accept": {
       "post": {
-        "summary": "Aceptar por el participante actual y reservar si ambos aceptan",
+        "summary": "Aceptar encuentro y reservar si ambos aceptan",
         "operationId": "post_conversations_id_deal_accept",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error409"
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Id"
           },
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ]
       }
     },
     "/conversations/{id}/deal/confirm": {
       "post": {
-        "summary": "Confirmar únicamente la entrega propia",
+        "summary": "Confirmar entrega propia y cerrar si ambos confirman",
         "operationId": "post_conversations_id_deal_confirm",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error409"
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Id"
           },
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ]
       }
     },
     "/conversations/{id}/deal/cancel": {
       "post": {
-        "summary": "Cancelar y liberar la reserva si corresponde",
+        "summary": "Cancelar acuerdo y liberar reserva cuando corresponde",
         "operationId": "post_conversations_id_deal_cancel",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error409"
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Id"
           },
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ]
       }
@@ -1162,48 +2448,37 @@
         "operationId": "post_conversations_id_reviews",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+            "$ref": "#/components/responses/Error409"
           }
         },
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Id"
           },
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
         "requestBody": {
@@ -1220,45 +2495,41 @@
     },
     "/images": {
       "post": {
-        "summary": "Subir JPEG/PNG hasta 5 MB; devuelve id y url",
+        "summary": "Subir imagen pública para aviso",
         "operationId": "post_images",
         "responses": {
           "200": {
-            "description": "Operación completada"
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageUpload"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
-          "404": {
-            "description": "Recurso no encontrado"
+          "413": {
+            "$ref": "#/components/responses/Error413"
           },
-          "409": {
-            "description": "Conflicto de estado"
-          },
-          "429": {
-            "description": "Demasiados intentos"
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "parameters": [
           {
-            "in": "header",
-            "name": "X-UPCX-Client",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "web",
-                "mobile"
-              ]
-            }
+            "$ref": "#/components/parameters/Client"
           }
         ],
+        "description": "JPEG/PNG válido de hasta 5 MB y 20 megapíxeles; se recodifica como PNG sin metadatos.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1282,7 +2553,7 @@
     },
     "/images/{id}": {
       "get": {
-        "summary": "Foto recodificada como PNG",
+        "summary": "Descargar imagen pública del aviso",
         "operationId": "get_images_id",
         "responses": {
           "200": {
@@ -1294,39 +2565,240 @@
                   "format": "binary"
                 }
               }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Caché pública de fotos de avisos."
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "security": []
+      }
+    },
+    "/conversations/{id}/payment-evidences": {
+      "get": {
+        "summary": "Consultar evidencia privada de una conversación",
+        "operationId": "get_conversations_id_payment_evidences",
+        "description": "Solo participantes, también después del cierre o cancelación. Devuelve un array de metadatos de evidencias.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentEvidence"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "La evidencia privada no se almacena en caché."
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      },
+      "post": {
+        "summary": "Adjuntar evidencia opcional al acuerdo reservado",
+        "operationId": "post_conversations_id_payment_evidences",
+        "description": "Solo participantes de un acuerdo agreed con reserva correspondiente. JPEG/PNG de hasta 5 MB y 20 megapíxeles; se recodifica sin metadatos. No cambia el acuerdo, la reserva ni las confirmaciones.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentEvidence"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "La evidencia privada no se almacena en caché."
+              }
             }
           },
           "400": {
-            "description": "Validación rechazada"
+            "$ref": "#/components/responses/Error400"
           },
           "401": {
-            "description": "Sesión ausente o vencida"
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
-            "description": "Permisos insuficientes o protección CSRF"
+            "$ref": "#/components/responses/Error403"
           },
           "404": {
-            "description": "Recurso no encontrado"
+            "$ref": "#/components/responses/Error404"
           },
           "409": {
-            "description": "Conflicto de estado"
+            "$ref": "#/components/responses/Error409"
           },
-          "429": {
-            "description": "Demasiados intentos"
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
-        },
-        "security": [],
+        }
+      }
+    },
+    "/payment-evidences/{id}/image": {
+      "get": {
+        "summary": "Descargar imagen de evidencia como participante",
+        "operationId": "get_payment_evidences_id_image",
+        "description": "Requiere sesión del comprador o vendedor. La misma imagen no es accesible mediante /images/{image_id}.",
         "parameters": [
           {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
+            "$ref": "#/components/parameters/Id"
           }
-        ]
+        ],
+        "responses": {
+          "200": {
+            "description": "Imagen PNG privada",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "Descargar contrato OpenAPI de la API",
+        "operationId": "get_openapi_document",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Documento OpenAPI JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenApiDocument"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        }
       }
     }
   }

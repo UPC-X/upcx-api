@@ -16,7 +16,7 @@ jobs:
           POSTGRES_DB: upcx
           POSTGRES_USER: upcx
           POSTGRES_PASSWORD: upcx-local-only
-        ports: ["55432:5432"]
+        ports: ["54332:5432"]
         options: >-
           --health-cmd "pg_isready -U upcx -d upcx"
           --health-interval 3s --health-timeout 3s --health-retries 20
@@ -31,7 +31,13 @@ jobs:
           java-version: '21'
           cache: maven
       - run: ./mvnw -B verify
+      - name: Validate published API contract
+        run: |
+          python3 -m pip install -r scripts/requirements-test.txt
+          python3 scripts/check_contract.py
       - name: Start API and exercise business invariants
+        env:
+          UPCX_VALIDATE_CONTRACT: "1"
         run: |
           COOKIE_SECURE=false java -jar target/upcx-api-0.0.1-SNAPSHOT.jar > /tmp/upcx-api.log 2>&1 &
           for attempt in $(seq 1 60); do
@@ -39,3 +45,4 @@ jobs:
             sleep 1
           done
           python3 scripts/smoke.py
+          python3 scripts/smoke_mvp.py
