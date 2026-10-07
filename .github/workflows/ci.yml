@@ -16,7 +16,7 @@ jobs:
           POSTGRES_DB: upcx
           POSTGRES_USER: upcx
           POSTGRES_PASSWORD: upcx-local-only
-        ports: ["54332:5432"]
+        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U upcx -d upcx"
           --health-interval 3s --health-timeout 3s --health-retries 20
