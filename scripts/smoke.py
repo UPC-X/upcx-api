@@ -87,14 +87,26 @@ def main():
  other.call(path+'/deal/accept',{},status=403)
  seller.call(path+'/deal/accept',{})
  other.call('/listings/'+listing['id']+'/contact',{},status=409)
+ # Web revises the meeting, mobile reads the same terms and must accept again.
+ revised=seller.call(path+'/deal',{**proposal,'meetingPoint':'Patio principal','price':58},method='PUT')['deal']
+ assert revised['status']=='proposed' and revised['proposer_id']==buyer.me['id']
+ assert revised['seller_accepted'] and not revised['buyer_accepted']
+ assert buyer.call('/listings/'+listing['id'])['status']=='available'
+ assert buyer.call(path)['deal']['meeting_point']=='Patio principal'
+ seller.call(path+'/deal/confirm',{},status=409)
+ seller.call(path+'/deal/accept',{})
+ assert buyer.call(path)['deal']['status']=='proposed'
+ buyer.call(path+'/deal/accept',{})
  buyer.call(path+'/deal/confirm',{})
+ seller.call(path+'/deal',proposal,status=409,method='PUT')
  buyer.call(path+'/reviews',{'rating':5,'comment':'Todavía prematura'},status=409)
  d=seller.call(path+'/deal/confirm',{})
  assert d['deal']['status']=='completed'
  buyer.call(path+'/reviews',{'rating':5,'comment':'Entrega conforme'})
  buyer.call(path+'/reviews',{'rating':5,'comment':'Duplicada'},status=409)
  seller.call(path+'/deal/cancel',{},status=409)
- assert next(l for l in buyer.call('/listings') if l['id']==listing['id'])['status']=='sold'
+ assert not any(l['id']==listing['id'] for l in buyer.call('/listings'))
+ assert buyer.call('/listings/'+listing['id'])['status']=='sold'
  # Two accepted deals racing for the same listing must yield exactly one reservation.
  listing2=seller.call('/listings',payload)
  a=buyer.call('/listings/'+listing2['id']+'/contact',{})['id'];b=other.call('/listings/'+listing2['id']+'/contact',{})['id']
@@ -128,7 +140,7 @@ def main():
  buyer.call('/auth/reset',{'challengeId':reset['challengeId'],'code':mail_code(buyer.email),'password':PASSWORD+'new'})
  buyer.call('/auth/me',status=401)
  seller.call('/auth/logout',{});seller.call('/auth/me',status=401)
- print('PASS: institutional verification, OTP budget/reuse, cookie + bearer sessions, ownership, image upload, chat, bilateral completion, reviews, concurrent reservations, cancellation, CSRF, recovery and logout.')
+ print('PASS: institutional verification, OTP budget/reuse, cookie + bearer sessions, ownership, image upload, chat, revised meeting consent, bilateral completion, sold catalog removal, reviews, concurrent reservations, cancellation, CSRF, recovery and logout.')
  if os.getenv('UPCX_TEST_HANDOFF'):
   path=os.environ['UPCX_TEST_HANDOFF'];fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
   with os.fdopen(fd,'w') as f:json.dump({'sellerEmail':seller.email,'buyerEmail':buyer.email,'sellerPassword':PASSWORD,'buyerPassword':PASSWORD+'new'},f)

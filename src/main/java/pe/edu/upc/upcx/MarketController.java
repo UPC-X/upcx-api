@@ -51,6 +51,7 @@ class MarketController {
         var user = auth.current(req).id(); market.message(user,id,input.content()); return market.detail(user,id);
     }
     @PostMapping("/conversations/{id}/deal") Object deal(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody DealInput input) { return market.propose(auth.current(req).id(),id,input); }
+    @PutMapping("/conversations/{id}/deal") Object updateDeal(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody DealInput input) { return market.updateDeal(auth.current(req).id(),id,input); }
     @PostMapping("/conversations/{id}/deal/{action}") Object transition(HttpServletRequest req, @PathVariable UUID id, @PathVariable String action) { return market.transition(auth.current(req).id(),id,action); }
     @PostMapping("/conversations/{id}/reviews") Object review(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody ReviewInput input) {
         var user=auth.current(req).id(); market.review(user,id,input.rating(),input.comment()); return market.detail(user,id);

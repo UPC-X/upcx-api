@@ -795,6 +795,12 @@
               "completed",
               "cancelled"
             ]
+          },
+          "proposer_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Autor de la propuesta original. Se conserva al reprogramar. Nulo para acuerdos históricos cuya autoría no quedó registrada."
           }
         }
       },
@@ -865,6 +871,12 @@
               "completed",
               "cancelled"
             ]
+          },
+          "proposer_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Autor de la propuesta original. Se conserva al reprogramar. Nulo para acuerdos históricos cuya autoría no quedó registrada."
           }
         },
         "nullable": true,
@@ -1750,7 +1762,8 @@
           {
             "$ref": "#/components/parameters/Offset"
           }
-        ]
+        ],
+        "description": "El catálogo activo incluye available y reserved; excluye sold y withdrawn. Los avisos vendidos permanecen accesibles en su detalle, favoritos e historial del propietario."
       },
       "post": {
         "summary": "Publicar aviso con imagen propia",
@@ -2316,7 +2329,57 @@
             }
           }
         },
-        "description": "Un único acuerdo por conversación, incluso después de cancelarlo. La propuesta acepta automáticamente por quien la crea."
+        "description": "Un único acuerdo por conversación, incluso después de cancelarlo. La propuesta acepta automáticamente por quien la crea. Conserva proposer_id como autor original, incluso si la contraparte modifica el encuentro."
+      },
+      "put": {
+        "summary": "Reprogramar encuentro y solicitar nuevamente aceptación de la contraparte",
+        "operationId": "put_conversations_id_deal",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Deal"
+              }
+            }
+          }
+        },
+        "description": "Solo los participantes pueden modificar un encuentro proposed o agreed antes de cualquier confirmación de entrega. Conserva el acuerdo y su autor original, acepta la revisión únicamente por quien edita y exige aceptación de la contraparte. Libera su propia reserva hasta la nueva aceptación bilateral. Rechaza acuerdos completed, cancelled o con una entrega ya confirmada, fechas pasadas, campus distinto y avisos reservados por otro acuerdo."
       }
     },
     "/conversations/{id}/deal/accept": {
