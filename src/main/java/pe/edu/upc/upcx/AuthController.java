@@ -34,5 +34,5 @@ class AuthController {
     @PostMapping("/logout") Map<?,?> logout(HttpServletRequest req, HttpServletResponse res) {
         auth.logout(req); res.addHeader("Set-Cookie",cookie("",0)); return Map.of("message","Sesión cerrada");
     }
-    String cookie(String token, long age) { return ResponseCookie.from("upcx_session",token).httpOnly(true).secure(secure).sameSite("Lax").path("/api").maxAge(age).build().toString(); }
+    String cookie(String token, long age) { return ResponseCookie.from("upcx_session",token).httpOnly(true).secure(secure).sameSite("None").path("/api").maxAge(age).build().toString(); }
 }
