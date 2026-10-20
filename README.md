@@ -44,7 +44,7 @@ Para Java ejecutado desde el IDE o Maven, iniciar solo `db` y `mailpit` y reinic
 - Conversaciones, mensajes y acuerdos: `/api/conversations/*`. Bandeja por última actividad. `limit` (1–100) y `offset` permiten paginar catálogo, publicaciones propias, favoritos, bandeja y reseñas del perfil.
 - Comprobantes: `GET/POST /api/conversations/{id}/payment-evidences`; multipart `file` para cargar durante un acuerdo aceptado. Imagen: `/api/payment-evidences/{id}/image`, solo para participantes, incluso tras cierre o cancelación.
 
-Web: cookie host-only `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api` y `credentials: include`. Móvil: bearer en almacenamiento seguro. Las mutaciones exigen `X-UPCX-Client: web` o `mobile`. CORS admite únicamente `WEB_ORIGIN`.
+Web: cookie host-only `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api` y `credentials: include`. Móvil: bearer en almacenamiento seguro. Las mutaciones exigen `X-UPCX-Client: web` o `mobile`. CORS admite únicamente los orígenes exactos de `WEB_ORIGIN` (separados por comas; en local, `http://127.0.0.1:4200` y `http://localhost:4200`).
 
 Solo correos del dominio exacto `@upc.edu.pe`. Contraseñas y OTP usan BCrypt. Código de diez minutos y cinco intentos; reenvío con un minuto de espera. Sesiones opacas de doce horas; recuperar contraseña revoca todas. Las transiciones de identidad serializan cambios por estudiante.
 
