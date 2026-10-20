@@ -26,12 +26,14 @@ class SecurityConfig {
         return username -> { throw new org.springframework.security.core.userdetails.UsernameNotFoundException("Use institutional login"); };
     }
     @Bean
-    SecurityFilterChain security(HttpSecurity http, @Value("${upcx.web-origin}") String origin) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, @Value("${upcx.web-origin}") List<String> origins) throws Exception {
         var cors = new CorsConfiguration();
-        cors.setAllowedOrigins(List.of(origin));
+        // Comma-separated exact origins; local development accepts both loopback spellings.
+        cors.setAllowedOrigins(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-UPCX-Client"));
         cors.setAllowCredentials(true);
+        cors.setExposedHeaders(List.of("X-Total-Count"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
         // A required non-simple header plus exact-origin CORS blocks cross-site form/JS requests.

@@ -2,7 +2,7 @@
 
 Spring Boot 4.1.1 · Java 21 · PostgreSQL 17 · Flyway · Spring JDBC.
 
-API compartida por Angular y Flutter: cuenta institucional, productos, favoritos, conversaciones, acuerdos, comprobantes privados y reputación. Conserva `/api`, entradas camelCase, respuestas snake_case y arrays sin envoltorios.
+API compartida por la web en Vue 3 y por Flutter: cuenta institucional, productos, favoritos, conversaciones, acuerdos, comprobantes privados y reputación. Conserva `/api`, entradas camelCase, respuestas snake_case y arrays sin envoltorios.
 
 ## Desarrollo local
 
@@ -17,21 +17,6 @@ API: `http://localhost:8080`; Mailpit: `http://localhost:8025`. PostgreSQL usa e
 
 Alternativa Docker completa: `docker compose --profile app up --build -d`. Los datos y las fotos locales persisten en volúmenes; `docker compose down` los conserva.
 
-### Actualizar instalaciones que usaban 54332 o 55432
-
-Actualizar la rama del proyecto que utiliza el equipo. Si existe `.env`, cambiar solo el puerto de su `DB_URL` local a `5432` y quitar la antigua variable `DB_LOCAL_PORT`. Revisar también `DB_URL` en la terminal y en la configuración de ejecución del IDE: una variable existente prevalece sobre el valor predeterminado de Java. No sustituir las credenciales ni el hostname de Neon por los valores locales.
-
-Con Docker Desktop iniciado, comprobar que otro PostgreSQL no ocupa 5432. Si lo ocupa, detener esa instancia o acordar su uso antes de arrancar UPC-X; el proyecto conserva 5432 como puerto común. Recrear el servicio para aplicar el mapeo y verificar la API:
-
-```bash
-docker compose up -d db mailpit
-docker compose --profile app up --build -d api
-docker compose ps
-curl http://127.0.0.1:8080/actuator/health/readiness
-```
-
-Para Java ejecutado desde el IDE o Maven, iniciar solo `db` y `mailpit` y reiniciar Java con su `DB_URL` actualizado. `docker compose up` recrea el contenedor cuando cambia el puerto y conserva el volumen `postgres-data`; no usar `down -v` para esta actualización. No basta con `docker compose restart`, porque conserva el mapeo anterior.
-
 ## Contrato y operaciones
 
 [OpenAPI](docs/openapi.json) incluye cuerpos, respuestas, errores y autenticación. Colección local: `bruno/`.
@@ -44,7 +29,7 @@ Para Java ejecutado desde el IDE o Maven, iniciar solo `db` y `mailpit` y reinic
 - Conversaciones, mensajes y acuerdos: `/api/conversations/*`. Bandeja por última actividad. `limit` (1–100) y `offset` permiten paginar catálogo, publicaciones propias, favoritos, bandeja y reseñas del perfil.
 - Comprobantes: `GET/POST /api/conversations/{id}/payment-evidences`; multipart `file` para cargar durante un acuerdo aceptado. Imagen: `/api/payment-evidences/{id}/image`, solo para participantes, incluso tras cierre o cancelación.
 
-Web: cookie host-only `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api` y `credentials: include`. Móvil: bearer en almacenamiento seguro. Las mutaciones exigen `X-UPCX-Client: web` o `mobile`. CORS admite únicamente `WEB_ORIGIN`.
+Web: cookie host-only `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api` y `credentials: include`. Móvil: bearer en almacenamiento seguro. Las mutaciones exigen `X-UPCX-Client: web` o `mobile`. CORS admite únicamente los orígenes exactos de `WEB_ORIGIN` (separados por comas; en local, `http://127.0.0.1:4200` y `http://localhost:4200`).
 
 Solo correos del dominio exacto `@upc.edu.pe`. Contraseñas y OTP usan BCrypt. Código de diez minutos y cinco intentos; reenvío con un minuto de espera. Sesiones opacas de doce horas; recuperar contraseña revoca todas. Las transiciones de identidad serializan cambios por estudiante.
 
@@ -85,11 +70,5 @@ En Namify/.TECH añadir CNAME `api` al destino de Render y los registros exactos
 Render Free se suspende por inactividad. Salud: `/actuator/health/liveness`, sin consulta a la base; `/actuator/health/readiness` comprueba la base bajo demanda. Pool de hasta cinco conexiones que cierra las inactivas. Mantenerse dentro de las cuotas de proveedores.
 
 Para conservar fotos locales existentes al cambiar a R2, copiarlas previamente al bucket con sus claves UUID. Las migraciones conservan referencias, pero no trasladan archivos.
-
-## Heroku después del MVP
-
-Mantener el beneficio sin activar durante esta fase. Migrar con el mismo commit, Neon, bucket, Resend, dominio y configuración de sesión. Docker `linux/amd64`, escucha en `$PORT` y admite UID arbitrario; R2 solo usa `/tmp` para temporales.
-
-Antes del corte: añadir `api.upcx.tech` a Heroku, emitir/instalar certificado mediante DNS-01 y verificar HTTPS, cookie y bearer contra el nuevo destino. Bajar TTL a 300, esperar TTL anterior y cambiar CNAME. Conservar Render al menos 48 horas y hasta que cese tráfico residual; restaurar CNAME si falla validación. Activar gestión automática de certificados tras el corte y verificar emisión antes de retirar certificado manual. No cambiar esquema ni proveedores de datos durante la transición.
 
 Siguiente incremento: servicios/tutorías, ofertas continuas, varias fotos, soporte/reportes, preferencias e internacionalización.

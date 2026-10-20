@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.2.0",
+    "version": "0.3.1",
     "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de negocio usan {message}; los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
   },
   "servers": [
@@ -139,9 +139,7 @@
           "description",
           "price",
           "campus",
-          "category",
-          "condition",
-          "imageId"
+          "category"
         ],
         "properties": {
           "title": {
@@ -156,7 +154,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -182,12 +180,137 @@
             "type": "string",
             "enum": [
               "Nuevo",
-              "Usado"
-            ]
+              "Como nuevo",
+              "Usado",
+              null
+            ],
+            "nullable": true,
+            "description": "Obligatoria para productos; no se envía para servicios o tutorías."
           },
           "imageId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Foto única; forma anterior de imageIds con una sola foto."
+          },
+          "imageIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fotos en orden; la primera es la portada. Obligatorio si no se envía imageId."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "service",
+              "tutoring"
+            ],
+            "default": "product"
+          },
+          "continuous": {
+            "type": "boolean",
+            "default": false,
+            "description": "Oferta continua (servicios y tutorías)."
+          }
+        }
+      },
+      "Meta": {
+        "type": "object",
+        "required": [
+          "campuses",
+          "categories",
+          "conditions",
+          "types",
+          "suggested_meeting_points"
+        ],
+        "properties": {
+          "campuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggested_meeting_points": {
+            "type": "object",
+            "description": "Puntos de encuentro sugeridos por campus. Son atajos para el formulario, no lugares oficiales.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ProfileInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "language"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "campus": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "",
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa",
+              null
+            ],
+            "description": "Vacío o null para no indicarlo."
+          },
+          "career": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "cycle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en"
+            ]
+          },
+          "paymentPhone": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^$|^[0-9+ ]{6,20}$",
+            "description": "Teléfono para cobros. Nunca se muestra en el perfil público."
           }
         }
       },
@@ -325,7 +448,12 @@
         "required": [
           "id",
           "email",
-          "name"
+          "name",
+          "campus",
+          "career",
+          "cycle",
+          "language",
+          "payment_phone"
         ],
         "properties": {
           "id": {
@@ -338,6 +466,36 @@
           },
           "name": {
             "type": "string"
+          },
+          "campus": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa",
+              null
+            ]
+          },
+          "career": {
+            "type": "string",
+            "nullable": true
+          },
+          "cycle": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en"
+            ]
+          },
+          "payment_phone": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -355,7 +513,10 @@
           "image_id",
           "status",
           "created_at",
-          "reserved_deal_id"
+          "reserved_deal_id",
+          "type",
+          "continuous",
+          "image_ids"
         ],
         "properties": {
           "id": {
@@ -376,7 +537,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -402,17 +563,31 @@
             "type": "string",
             "enum": [
               "Nuevo",
-              "Usado"
-            ]
+              "Como nuevo",
+              "Usado",
+              null
+            ],
+            "nullable": true
           },
           "image_id": {
             "type": "string",
             "format": "uuid"
           },
+          "image_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fotos en orden; la primera es la portada (image_id)."
+          },
           "status": {
             "type": "string",
             "enum": [
               "available",
+              "paused",
               "reserved",
               "sold",
               "withdrawn"
@@ -426,6 +601,17 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "service",
+              "tutoring"
+            ]
+          },
+          "continuous": {
+            "type": "boolean"
           }
         },
         "description": "Respuesta de publicación. La URL de la foto es /api/images/{image_id}."
@@ -445,7 +631,10 @@
           "status",
           "created_at",
           "reserved_deal_id",
-          "seller_name"
+          "seller_name",
+          "type",
+          "continuous",
+          "image_ids"
         ],
         "properties": {
           "id": {
@@ -466,7 +655,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -492,17 +681,31 @@
             "type": "string",
             "enum": [
               "Nuevo",
-              "Usado"
-            ]
+              "Como nuevo",
+              "Usado",
+              null
+            ],
+            "nullable": true
           },
           "image_id": {
             "type": "string",
             "format": "uuid"
           },
+          "image_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fotos en orden; la primera es la portada (image_id)."
+          },
           "status": {
             "type": "string",
             "enum": [
               "available",
+              "paused",
               "reserved",
               "sold",
               "withdrawn"
@@ -519,6 +722,17 @@
           },
           "seller_name": {
             "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "service",
+              "tutoring"
+            ]
+          },
+          "continuous": {
+            "type": "boolean"
           }
         }
       },
@@ -538,9 +752,23 @@
           "created_at",
           "reserved_deal_id",
           "seller_name",
-          "favorited_at"
+          "favorited_at",
+          "type",
+          "continuous",
+          "image_ids"
         ],
         "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "service",
+              "tutoring"
+            ]
+          },
+          "continuous": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -559,7 +787,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -585,17 +813,31 @@
             "type": "string",
             "enum": [
               "Nuevo",
-              "Usado"
-            ]
+              "Como nuevo",
+              "Usado",
+              null
+            ],
+            "nullable": true
           },
           "image_id": {
             "type": "string",
             "format": "uuid"
           },
+          "image_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fotos en orden; la primera es la portada (image_id)."
+          },
           "status": {
             "type": "string",
             "enum": [
               "available",
+              "paused",
               "reserved",
               "sold",
               "withdrawn"
@@ -662,7 +904,10 @@
           "last_activity_at",
           "title",
           "seller_name",
-          "buyer_name"
+          "buyer_name",
+          "last_message",
+          "last_message_at",
+          "unread_count"
         ],
         "properties": {
           "id": {
@@ -693,6 +938,22 @@
           },
           "buyer_name": {
             "type": "string"
+          },
+          "last_message": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "Contenido del último mensaje, o null si no hay mensajes."
+          },
+          "last_message_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "unread_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Mensajes de la contraparte posteriores a la última lectura del estudiante."
           }
         }
       },
@@ -795,6 +1056,12 @@
               "completed",
               "cancelled"
             ]
+          },
+          "proposer_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Autor de la propuesta original. Se conserva al reprogramar. Nulo para acuerdos históricos cuya autoría no quedó registrada."
           }
         }
       },
@@ -865,6 +1132,12 @@
               "completed",
               "cancelled"
             ]
+          },
+          "proposer_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Autor de la propuesta original. Se conserva al reprogramar. Nulo para acuerdos históricos cuya autoría no quedó registrada."
           }
         },
         "nullable": true,
@@ -950,9 +1223,14 @@
         "required": [
           "id",
           "name",
+          "campus",
+          "career",
+          "cycle",
           "rating",
           "review_count",
-          "reviews"
+          "sales_count",
+          "reviews",
+          "rating_breakdown"
         ],
         "properties": {
           "id": {
@@ -961,6 +1239,19 @@
           },
           "name": {
             "type": "string"
+          },
+          "campus": {
+            "type": "string",
+            "nullable": true,
+            "description": "Campus declarado; null si el estudiante no lo indicó."
+          },
+          "career": {
+            "type": "string",
+            "nullable": true
+          },
+          "cycle": {
+            "type": "string",
+            "nullable": true
           },
           "rating": {
             "type": "number",
@@ -972,10 +1263,48 @@
             "type": "integer",
             "minimum": 0
           },
+          "sales_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Acuerdos completados en los que el estudiante fue vendedor."
+          },
           "reviews": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PublicReview"
+            }
+          },
+          "rating_breakdown": {
+            "type": "object",
+            "required": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "description": "Reseñas recibidas por estrellas; claves \"1\" a \"5\".",
+            "properties": {
+              "1": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "2": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "3": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "4": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "5": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           }
         }
@@ -1046,6 +1375,7 @@
             "type": "string",
             "enum": [
               "available",
+              "paused",
               "reserved",
               "sold",
               "withdrawn"
@@ -1222,6 +1552,79 @@
           }
         },
         "description": "Documento OpenAPI publicado por la API, generado desde la misma fuente de contrato incluida en el artefacto."
+      },
+      "StatusInput": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "paused",
+              "sold"
+            ],
+            "description": "Disponible, pausado o vendido. Pausar y reactivar no aplica a avisos reservados, vendidos o retirados."
+          }
+        }
+      },
+      "HistoryItem": {
+        "type": "object",
+        "required": [
+          "deal_id",
+          "conversation_id",
+          "listing_id",
+          "title",
+          "price",
+          "campus",
+          "meeting_at",
+          "counterpart_name",
+          "reviewed"
+        ],
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01
+          },
+          "campus": {
+            "type": "string",
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa"
+            ]
+          },
+          "meeting_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counterpart_name": {
+            "type": "string"
+          },
+          "reviewed": {
+            "type": "boolean",
+            "description": "true si el estudiante ya dejó su reseña de esta entrega."
+          }
+        }
       }
     },
     "parameters": {
@@ -1443,6 +1846,102 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/code": {
+      "post": {
+        "summary": "Solicitar código de acceso por correo",
+        "operationId": "post_auth_code",
+        "description": "Crea la cuenta si no existe, sin contraseña, y envía un código de 6 dígitos válido 10 minutos. Solo acepta correos @upc.edu.pe. Un envío por minuto por cuenta.",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Address"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/code/verify": {
+      "post": {
+        "summary": "Entrar con el código enviado por correo",
+        "operationId": "post_auth_code_verify",
+        "description": "Verifica el código (5 intentos) y abre la sesión. Con X-UPCX-Client=mobile devuelve token; con web devuelve Set-Cookie.",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Solo cliente web: upcx_session; HttpOnly; Secure en producción; SameSite=Lax; Path=/api; duración 12 horas.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Verify"
               }
             }
           }
@@ -1688,6 +2187,27 @@
         "description": "Idempotente aunque no se reciba una sesión. Borra la cookie web."
       }
     },
+    "/meta": {
+      "get": {
+        "summary": "Consultar catálogos y puntos de encuentro sugeridos",
+        "operationId": "get_meta",
+        "description": "Público. Los puntos de encuentro son atajos para el formulario, no lugares oficiales.",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "security": []
+      }
+    },
     "/listings": {
       "get": {
         "summary": "Buscar avisos no retirados",
@@ -1702,6 +2222,15 @@
                   "items": {
                     "$ref": "#/components/schemas/ListingWithSeller"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de avisos activos que cumplen los filtros, sin considerar la paginación.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             }
@@ -1745,12 +2274,75 @@
             }
           },
           {
+            "in": "query",
+            "name": "condition",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "Nuevo",
+                "Como nuevo",
+                "Usado"
+              ],
+              "default": ""
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "product",
+                "service",
+                "tutoring"
+              ],
+              "default": ""
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_price",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_price",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "price_asc",
+                "price_desc"
+              ],
+              "default": "recent"
+            }
+          },
+          {
             "$ref": "#/components/parameters/Limit"
           },
           {
             "$ref": "#/components/parameters/Offset"
           }
-        ]
+        ],
+        "description": "El catálogo activo incluye available y reserved; excluye sold y withdrawn. Los avisos vendidos permanecen accesibles en su detalle, favoritos e historial del propietario."
       },
       "post": {
         "summary": "Publicar aviso con imagen propia",
@@ -1876,7 +2468,7 @@
             }
           }
         },
-        "description": "Reemplaza los campos editables del aviso. Requiere imagen pública propia y ausencia de acuerdos proposed/agreed. No permite avisos reservados, vendidos o retirados."
+        "description": "Reemplaza los campos editables del aviso. Requiere de 1 a 5 fotos públicas propias (la primera es la portada) y ausencia de acuerdos proposed/agreed. No permite avisos reservados, vendidos o retirados."
       },
       "delete": {
         "summary": "Retirar aviso propio",
@@ -1914,6 +2506,58 @@
           }
         ],
         "description": "Retiro lógico idempotente: conserva datos e historial y asigna status=withdrawn. Rechaza avisos reservados, vendidos o con acuerdos proposed/agreed."
+      }
+    },
+    "/listings/{id}/status": {
+      "put": {
+        "summary": "Cambiar estado del aviso propio",
+        "operationId": "put_listing_status",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingWithSeller"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusInput"
+              }
+            }
+          }
+        },
+        "description": "Pausa o reactiva un aviso disponible o pausado, o lo marca como vendido. No aplica con acuerdos proposed o agreed, ni a avisos reservados o retirados."
       }
     },
     "/me/listings": {
@@ -2062,6 +2706,102 @@
           }
         ],
         "description": "Idempotente aunque el favorito o el aviso no exista."
+      }
+    },
+    "/me/history": {
+      "get": {
+        "summary": "Historial de acuerdos completados",
+        "operationId": "get_me_history",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          }
+        },
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "buying",
+                "selling"
+              ],
+              "default": "buying"
+            },
+            "description": "Compras (buying) o ventas (selling)."
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "description": "Acuerdos completados del estudiante, del más reciente al más antiguo."
+      }
+    },
+    "/me/profile": {
+      "put": {
+        "summary": "Editar perfil propio",
+        "operationId": "put_me_profile",
+        "description": "Actualiza nombre, campus, carrera, ciclo, idioma y teléfono de cobro. El correo no es editable.",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileInput"
+              }
+            }
+          }
+        }
       }
     },
     "/students/{id}": {
@@ -2219,6 +2959,42 @@
         "description": "Solo participantes. Devuelve hasta los últimos 200 mensajes en orden cronológico y un acuerdo o null."
       }
     },
+    "/conversations/{id}/read": {
+      "post": {
+        "summary": "Marcar conversación como leída",
+        "operationId": "post_conversation_read",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "description": "Guarda el momento de lectura del estudiante. Los mensajes anteriores dejan de contarse como no leídos."
+      }
+    },
     "/conversations/{id}/messages": {
       "post": {
         "summary": "Enviar mensaje como participante",
@@ -2316,7 +3092,57 @@
             }
           }
         },
-        "description": "Un único acuerdo por conversación, incluso después de cancelarlo. La propuesta acepta automáticamente por quien la crea."
+        "description": "Un único acuerdo por conversación, incluso después de cancelarlo. La propuesta acepta automáticamente por quien la crea. Conserva proposer_id como autor original, incluso si la contraparte modifica el encuentro."
+      },
+      "put": {
+        "summary": "Reprogramar encuentro y solicitar nuevamente aceptación de la contraparte",
+        "operationId": "put_conversations_id_deal",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Deal"
+              }
+            }
+          }
+        },
+        "description": "Solo los participantes pueden modificar un encuentro proposed o agreed antes de cualquier confirmación de entrega. Conserva el acuerdo y su autor original, acepta la revisión únicamente por quien edita y exige aceptación de la contraparte. Libera su propia reserva hasta la nueva aceptación bilateral. Rechaza acuerdos completed, cancelled o con una entrega ya confirmada, fechas pasadas, campus distinto y avisos reservados por otro acuerdo."
       }
     },
     "/conversations/{id}/deal/accept": {

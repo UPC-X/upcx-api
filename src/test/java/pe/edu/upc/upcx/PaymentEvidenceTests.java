@@ -31,7 +31,7 @@ class PaymentEvidenceTests {
         when(auth.current(any())).thenAnswer(invocation -> {
             var user = currentUser.get();
             if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Inicia sesión.");
-            return new AuthService.Student(user, "synthetic@upc.edu.pe", "Synthetic", "unused", true);
+            return new AuthService.Student(user, "synthetic@upc.edu.pe", "Synthetic", "unused", true, null, null, null, "es", null);
         });
         var db = mock(JdbcClient.class);
         var conversationStatement = statement(db, "SELECT c.");

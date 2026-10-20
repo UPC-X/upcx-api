@@ -5,11 +5,60 @@ import http.cookiejar
 import json
 import urllib.request
 import uuid
-from smoke import API, PNG, Client, account
+from smoke import API, PNG, Client, account, mail_code
+
+
+def code_login_check():
+    """v0.3 access by emailed code, profile edit, catalog vocabulary and listing filters."""
+    c = Client()
+    email = 'synthetic-code-' + uuid.uuid4().hex + '@upc.edu.pe'
+    challenge = c.call('/auth/code', {'email': email})['challengeId']
+    c.token = c.call('/auth/code/verify', {'challengeId': challenge, 'code': mail_code(email)})['token']
+    profile = c.call('/me/profile', {'name': 'Estudiante de prueba', 'campus': 'Villa', 'career': 'Ingeniería',
+                                     'cycle': '7', 'language': 'es', 'paymentPhone': None}, method='PUT')
+    assert profile['email'] == email and profile['campus'] == 'Villa' and profile['payment_phone'] is None
+    assert 'Como nuevo' in c.call('/meta')['conditions']
+    assert isinstance(c.call('/listings?condition=Usado&type=product&sort=price_asc&min_price=0&max_price=100'), list)
+    c.call('/me/profile', {'name': 'Estudiante de prueba', 'campus': 'Atlántida', 'language': 'es'}, method='PUT', status=400)
+
+
+def photos_status_history_check():
+    """v0.3-b: several photos, paused listings, read markers, history and the rating breakdown."""
+    seller, buyer = account('web'), account()
+    photos = [seller.upload() for _ in range(3)]
+    payload = {'title': 'Fotos MVP '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética',
+               'price': 20, 'campus': 'Villa', 'category': 'Otros', 'condition': 'Usado', 'imageIds': photos[::-1]}
+    listing = seller.call('/listings', payload)
+    lid = listing['id']
+    assert listing['image_id'] == photos[2] and listing['image_ids'] == photos[::-1]
+    seller.call('/listings', {**payload, 'imageIds': []}, status=400)
+    seller.call('/listings/'+lid+'/status', {'status': 'paused'}, method='PUT')
+    assert buyer.call('/listings/'+lid)['status'] == 'paused'
+    buyer.call('/listings/'+lid+'/contact', {}, status=409)
+    seller.call('/listings/'+lid+'/status', {'status': 'reserved'}, method='PUT', status=400)
+    seller.call('/listings/'+lid+'/status', {'status': 'available'}, method='PUT')
+    cid = buyer.call('/listings/'+lid+'/contact', {})['id']
+    buyer.call('/conversations/'+cid+'/messages', {'content': 'Hola, ¿sigue disponible?'})
+    inbox = next(c for c in seller.call('/conversations') if c['id'] == cid)
+    assert inbox['unread_count'] == 1 and inbox['last_message'] == 'Hola, ¿sigue disponible?'
+    seller.call('/conversations/'+cid+'/read', {})
+    assert next(c for c in seller.call('/conversations') if c['id'] == cid)['unread_count'] == 0
+    meeting = (datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=1)).isoformat()
+    buyer.call('/conversations/'+cid+'/deal', {'price': 20, 'campus': 'Villa', 'meetingPoint': 'Biblioteca', 'meetingAt': meeting})
+    seller.call('/conversations/'+cid+'/deal/accept', {})
+    buyer.call('/conversations/'+cid+'/deal/confirm', {})
+    seller.call('/conversations/'+cid+'/deal/confirm', {})
+    buyer.call('/conversations/'+cid+'/reviews', {'rating': 4, 'comment': 'Entrega sintética conforme'})
+    sold = seller.call('/me/history?role=selling')
+    assert sold[0]['conversation_id'] == cid and sold[0]['reviewed'] is False
+    assert buyer.call('/me/history')[0]['reviewed'] is True
+    seller.call('/me/history?role=all', status=400)
+    assert buyer.call('/students/'+seller.me['id'])['rating_breakdown'] == {'1': 0, '2': 0, '3': 0, '4': 1, '5': 0}
 
 
 def main():
-    assert Client().call('/openapi.json')['info']['version'] == '0.2.0'
+    assert Client().call('/openapi.json')['info']['version'] == '0.3.1'
+    code_login_check()
     seller, buyer, stranger = account('web'), account(), account()
     image = seller.upload()
     payload = {'title': 'Libro MVP '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética',
@@ -24,7 +73,7 @@ def main():
     buyer.call('/listings/'+lid, method='DELETE', status=403)
     changed = {**payload, 'description': 'Descripción actualizada', 'price': 40}
     assert seller.call('/listings/'+lid, changed, method='PUT')['price'] == 40
-    seller.call('/listings/'+lid, {**changed, 'price': 0}, method='PUT', status=400)
+    seller.call('/listings/'+lid, {**changed, 'price': -1}, method='PUT', status=400)
     buyer.call('/me/favorites/'+lid, method='PUT')
     buyer.call('/me/favorites/'+lid, method='PUT')
     favorites = buyer.call('/me/favorites')
@@ -102,7 +151,8 @@ def main():
     assert seller.call('/conversations')[0]['id'] == cid
     assert isinstance(seller.call(path)['messages'], list)
     buyer.call('/students/'+str(uuid.uuid4()), status=404)
-    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation and inbox activity.')
+    photos_status_history_check()
+    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers and history.')
 
 
 if __name__ == '__main__':

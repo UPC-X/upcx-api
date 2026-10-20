@@ -31,6 +31,11 @@ jobs:
           java-version: '21'
           cache: maven
       - run: ./mvnw -B verify
+      - name: Publish coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: target/site/jacoco
       - name: Validate published API contract
         run: |
           python3 -m pip install -r scripts/requirements-test.txt
