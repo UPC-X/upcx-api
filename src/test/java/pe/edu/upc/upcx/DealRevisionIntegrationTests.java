@@ -40,7 +40,7 @@ class DealRevisionIntegrationTests {
         db.sql("INSERT INTO images(id,owner_id,content_type,object_key) VALUES (?,?,?,?)")
             .params(image,seller,"image/png",image+".png").update();
         listing = (UUID) market.publish(seller,new MarketController.ListingInput("Prueba de reprogramación",
-            "Aviso sintético",new BigDecimal("65.00"),"Monterrico","Tecnología","Usado",image,null,null)).get("id");
+            "Aviso sintético",new BigDecimal("65.00"),"Monterrico","Tecnología","Usado",image,null,null,null)).get("id");
         conversation = (UUID) market.contact(buyer,listing).get("id");
         mvc = MockMvcBuilders.standaloneSetup(new MarketController(market,auth))
             .setControllerAdvice(new ApiErrors()).build();
