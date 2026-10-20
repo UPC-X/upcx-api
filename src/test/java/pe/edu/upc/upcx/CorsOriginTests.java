@@ -1,8 +1,11 @@
 package pe.edu.upc.upcx;
 
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,5 +38,13 @@ class CorsOriginTests {
     void otherOriginsStayRejected(String origin) throws Exception {
         preflight(origin).andExpect(status().isForbidden())
             .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    @Test
+    void totalCountHeaderIsReadableByTheWebApp() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        mvc.perform(get("/api/meta").header("Origin", "http://localhost:4200"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Access-Control-Expose-Headers", containsString("X-Total-Count")));
     }
 }
