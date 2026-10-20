@@ -8,7 +8,11 @@ interface OtpMailer {
     void send(UUID challengeId, String recipient, String purpose, String code);
 
     static String subject(String purpose) {
-        return "UPC-X · " + ("verify".equals(purpose) ? "Verifica tu correo" : "Recupera tu acceso");
+        return "UPC-X · " + switch (purpose) {
+            case "verify" -> "Verifica tu correo";
+            case "login" -> "Tu código de acceso";
+            default -> "Recupera tu acceso";
+        };
     }
 
     static String text(String code) {

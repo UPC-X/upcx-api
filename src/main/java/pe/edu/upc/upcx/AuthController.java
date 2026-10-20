@@ -25,7 +25,13 @@ class AuthController {
     @PostMapping("/forgot") Map<?,?> forgot(@Valid @RequestBody Address r) { return Map.of("challengeId", auth.request(r.email(), "reset")); }
     @PostMapping("/reset") Map<?,?> reset(@Valid @RequestBody Reset r) { auth.verify(r.challengeId(),r.code(),"reset",r.password()); return Map.of("message","Contraseña actualizada. Inicia sesión."); }
     @PostMapping("/login") Map<?,?> login(@Valid @RequestBody Credentials r, HttpServletRequest req, HttpServletResponse res) {
-        var token = auth.login(r.email(), r.password());
+        return session(req, res, auth.login(r.email(), r.password()));
+    }
+    @PostMapping("/code") Map<?,?> code(@Valid @RequestBody Address r) { return Map.of("challengeId", auth.requestLoginCode(r.email())); }
+    @PostMapping("/code/verify") Map<?,?> codeVerify(@Valid @RequestBody Verify r, HttpServletRequest req, HttpServletResponse res) {
+        return session(req, res, auth.loginWithCode(r.challengeId(), r.code()));
+    }
+    Map<?,?> session(HttpServletRequest req, HttpServletResponse res, String token) {
         if ("mobile".equals(req.getHeader("X-UPCX-Client"))) return Map.of("token", token);
         res.addHeader("Set-Cookie", cookie(token, 43200));
         return Map.of("message", "Sesión iniciada");

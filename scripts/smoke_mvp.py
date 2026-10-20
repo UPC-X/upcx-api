@@ -5,11 +5,26 @@ import http.cookiejar
 import json
 import urllib.request
 import uuid
-from smoke import API, PNG, Client, account
+from smoke import API, PNG, Client, account, mail_code
+
+
+def code_login_check():
+    """v0.3 access by emailed code, profile edit, catalog vocabulary and listing filters."""
+    c = Client()
+    email = 'synthetic-code-' + uuid.uuid4().hex + '@upc.edu.pe'
+    challenge = c.call('/auth/code', {'email': email})['challengeId']
+    c.token = c.call('/auth/code/verify', {'challengeId': challenge, 'code': mail_code(email)})['token']
+    profile = c.call('/me/profile', {'name': 'Estudiante de prueba', 'campus': 'Villa', 'career': 'Ingeniería',
+                                     'cycle': '7', 'language': 'es', 'paymentPhone': None}, method='PUT')
+    assert profile['email'] == email and profile['campus'] == 'Villa' and profile['payment_phone'] is None
+    assert 'Como nuevo' in c.call('/meta')['conditions']
+    assert isinstance(c.call('/listings?condition=Usado&type=product&sort=price_asc&min_price=0&max_price=100'), list)
+    c.call('/me/profile', {'name': 'Estudiante de prueba', 'campus': 'Atlántida', 'language': 'es'}, method='PUT', status=400)
 
 
 def main():
-    assert Client().call('/openapi.json')['info']['version'] == '0.2.0'
+    assert Client().call('/openapi.json')['info']['version'] == '0.3.0'
+    code_login_check()
     seller, buyer, stranger = account('web'), account(), account()
     image = seller.upload()
     payload = {'title': 'Libro MVP '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética',
@@ -24,7 +39,7 @@ def main():
     buyer.call('/listings/'+lid, method='DELETE', status=403)
     changed = {**payload, 'description': 'Descripción actualizada', 'price': 40}
     assert seller.call('/listings/'+lid, changed, method='PUT')['price'] == 40
-    seller.call('/listings/'+lid, {**changed, 'price': 0}, method='PUT', status=400)
+    seller.call('/listings/'+lid, {**changed, 'price': -1}, method='PUT', status=400)
     buyer.call('/me/favorites/'+lid, method='PUT')
     buyer.call('/me/favorites/'+lid, method='PUT')
     favorites = buyer.call('/me/favorites')

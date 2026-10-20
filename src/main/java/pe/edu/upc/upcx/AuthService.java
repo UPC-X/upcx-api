@@ -21,7 +21,8 @@ class AuthService {
     private final SecureRandom random = new SecureRandom();
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
     private final String dummyHash = passwords.encode("invalid-account-timing-pad");
-    record Student(UUID id, String email, String name, String passwordHash, boolean verified) {}
+    record Student(UUID id, String email, String name, String passwordHash, boolean verified,
+        String campus, String career, String cycle, String language, String paymentPhone) {}
     record Challenge(UUID id, UUID studentId, String secretHash, Instant expiresAt, int attempts, boolean used) {}
     AuthService(JdbcClient db, OtpMailer mail) {
         this.db = db; this.mail = mail;
@@ -66,6 +67,26 @@ class AuthService {
         if (recent > 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Espera un minuto antes de solicitar otro código.");
         return send(student.get().id(), normalized, purpose);
     }
+    @Transactional
+    UUID requestLoginCode(String address) {
+        var normalized = email(address);
+        // Same lock as registration: concurrent first requests for one email must not both insert the account.
+        db.sql("SELECT pg_advisory_xact_lock(hashtext(?))").param(normalized).query().singleRow();
+        var student = findLocked(normalized);
+        if (student.isEmpty()) {
+            var id = UUID.randomUUID();
+            db.sql("INSERT INTO students(id,email,name) VALUES (?,?,?)").params(id, normalized, provisionalName(normalized)).update();
+            return send(id, normalized, "login");
+        }
+        var recent = db.sql("SELECT count(*) FROM challenges WHERE student_id = ? AND created_at > now() - interval '1 minute'")
+            .param(student.get().id()).query(Integer.class).single();
+        if (recent > 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Espera un minuto antes de solicitar otro código.");
+        return send(student.get().id(), normalized, "login");
+    }
+    static String provisionalName(String email) {
+        var local = email.substring(0, email.indexOf('@'));
+        return local.length() > 80 ? local.substring(0, 80) : local;
+    }
     UUID send(UUID student, String email, String purpose) {
         // All account operations lock the student before touching any challenge.
         db.sql("SELECT id FROM students WHERE id = ? FOR UPDATE").param(student).query().singleRow();
@@ -79,7 +100,7 @@ class AuthService {
     }
     // Failed attempts must commit; do not roll back this transaction for rejected codes.
     @Transactional(noRollbackFor = ResponseStatusException.class)
-    void verify(UUID id, String code, String purpose, String newPassword) {
+    UUID verify(UUID id, String code, String purpose, String newPassword) {
         if (purpose.equals("reset")) password(newPassword);
         var student = db.sql("SELECT student_id FROM challenges WHERE id = ? AND purpose = ?")
             .params(id, purpose).query(UUID.class).optional().orElseThrow(() -> bad("Código inválido o vencido."));
@@ -90,11 +111,16 @@ class AuthService {
         db.sql("UPDATE challenges SET attempts = attempts + 1 WHERE id = ?").param(id).update();
         if (!passwords.matches(code, c.secretHash())) throw bad("Código inválido o vencido.");
         db.sql("UPDATE challenges SET used = true WHERE id = ?").param(id).update();
-        if (purpose.equals("verify")) db.sql("UPDATE students SET verified = true WHERE id = ?").param(c.studentId()).update();
-        else {
+        if (purpose.equals("reset")) {
             db.sql("UPDATE students SET password_hash = ? WHERE id = ?").params(passwords.encode(newPassword), c.studentId()).update();
             db.sql("DELETE FROM sessions WHERE student_id = ?").param(c.studentId()).update();
-        }
+        } else db.sql("UPDATE students SET verified = true WHERE id = ?").param(c.studentId()).update();
+        return c.studentId();
+    }
+    // Possessing the emailed code proves ownership; verification and the session commit together.
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    String loginWithCode(UUID id, String code) {
+        return createSession(verify(id, code, "login", null));
     }
     @Transactional
     String login(String address, String password) {
@@ -102,10 +128,13 @@ class AuthService {
         var student = findLocked(email(address));
         var matches = passwords.matches(password, student.map(Student::passwordHash).orElse(dummyHash));
         if (!matches || student.isEmpty() || !student.get().verified()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas o correo sin verificar.");
+        return createSession(student.get().id());
+    }
+    String createSession(UUID studentId) {
         var bytes = new byte[32]; random.nextBytes(bytes);
         var token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         db.sql("INSERT INTO sessions(token_hash,student_id,expires_at) VALUES (?,?,now() + interval '12 hours')")
-            .params(hash(token), student.get().id()).update();
+            .params(hash(token), studentId).update();
         return token;
     }
     String token(HttpServletRequest req) {
@@ -120,5 +149,11 @@ class AuthService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Inicia sesión para continuar."));
     }
     void logout(HttpServletRequest req) { db.sql("DELETE FROM sessions WHERE token_hash=?").param(hash(token(req))).update(); }
-    Map<String,Object> profile(Student s) { return Map.of("id", s.id(), "email", s.email(), "name", s.name()); }
+    Map<String,Object> profile(Student s) {
+        var profile = new LinkedHashMap<String,Object>();
+        profile.put("id", s.id()); profile.put("email", s.email()); profile.put("name", s.name());
+        profile.put("campus", s.campus()); profile.put("career", s.career()); profile.put("cycle", s.cycle());
+        profile.put("language", s.language()); profile.put("payment_phone", s.paymentPhone());
+        return profile;
+    }
 }

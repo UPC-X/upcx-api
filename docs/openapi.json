@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de negocio usan {message}; los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
   },
   "servers": [
@@ -140,7 +140,6 @@
           "price",
           "campus",
           "category",
-          "condition",
           "imageId"
         ],
         "properties": {
@@ -156,7 +155,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -182,12 +181,126 @@
             "type": "string",
             "enum": [
               "Nuevo",
-              "Usado"
-            ]
+              "Como nuevo",
+              "Usado",
+              null
+            ],
+            "nullable": true,
+            "description": "Obligatoria para productos; no se envía para servicios o tutorías."
           },
           "imageId": {
             "type": "string",
             "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "service",
+              "tutoring"
+            ],
+            "default": "product"
+          },
+          "continuous": {
+            "type": "boolean",
+            "default": false,
+            "description": "Oferta continua (servicios y tutorías)."
+          }
+        }
+      },
+      "Meta": {
+        "type": "object",
+        "required": [
+          "campuses",
+          "categories",
+          "conditions",
+          "types",
+          "suggested_meeting_points"
+        ],
+        "properties": {
+          "campuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggested_meeting_points": {
+            "type": "object",
+            "description": "Puntos de encuentro sugeridos por campus. Son atajos para el formulario, no lugares oficiales.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ProfileInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "language"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "campus": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "",
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa",
+              null
+            ],
+            "description": "Vacío o null para no indicarlo."
+          },
+          "career": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "cycle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en"
+            ]
+          },
+          "paymentPhone": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^$|^[0-9+ ]{6,20}$",
+            "description": "Teléfono para cobros. Nunca se muestra en el perfil público."
           }
         }
       },
@@ -325,7 +438,12 @@
         "required": [
           "id",
           "email",
-          "name"
+          "name",
+          "campus",
+          "career",
+          "cycle",
+          "language",
+          "payment_phone"
         ],
         "properties": {
           "id": {
@@ -338,6 +456,36 @@
           },
           "name": {
             "type": "string"
+          },
+          "campus": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa",
+              null
+            ]
+          },
+          "career": {
+            "type": "string",
+            "nullable": true
+          },
+          "cycle": {
+            "type": "string",
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "es",
+              "en"
+            ]
+          },
+          "payment_phone": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -355,7 +503,9 @@
           "image_id",
           "status",
           "created_at",
-          "reserved_deal_id"
+          "reserved_deal_id",
+          "type",
+          "continuous"
         ],
         "properties": {
           "id": {
@@ -376,7 +526,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -402,8 +552,11 @@
             "type": "string",
             "enum": [
               "Nuevo",
-              "Usado"
-            ]
+              "Como nuevo",
+              "Usado",
+              null
+            ],
+            "nullable": true
           },
           "image_id": {
             "type": "string",
@@ -426,6 +579,17 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "service",
+              "tutoring"
+            ]
+          },
+          "continuous": {
+            "type": "boolean"
           }
         },
         "description": "Respuesta de publicación. La URL de la foto es /api/images/{image_id}."
@@ -445,7 +609,9 @@
           "status",
           "created_at",
           "reserved_deal_id",
-          "seller_name"
+          "seller_name",
+          "type",
+          "continuous"
         ],
         "properties": {
           "id": {
@@ -466,7 +632,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -492,8 +658,11 @@
             "type": "string",
             "enum": [
               "Nuevo",
-              "Usado"
-            ]
+              "Como nuevo",
+              "Usado",
+              null
+            ],
+            "nullable": true
           },
           "image_id": {
             "type": "string",
@@ -519,6 +688,17 @@
           },
           "seller_name": {
             "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "service",
+              "tutoring"
+            ]
+          },
+          "continuous": {
+            "type": "boolean"
           }
         }
       },
@@ -538,9 +718,22 @@
           "created_at",
           "reserved_deal_id",
           "seller_name",
-          "favorited_at"
+          "favorited_at",
+          "type",
+          "continuous"
         ],
         "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "service",
+              "tutoring"
+            ]
+          },
+          "continuous": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -559,7 +752,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -585,8 +778,11 @@
             "type": "string",
             "enum": [
               "Nuevo",
-              "Usado"
-            ]
+              "Como nuevo",
+              "Usado",
+              null
+            ],
+            "nullable": true
           },
           "image_id": {
             "type": "string",
@@ -962,8 +1158,12 @@
         "required": [
           "id",
           "name",
+          "campus",
+          "career",
+          "cycle",
           "rating",
           "review_count",
+          "sales_count",
           "reviews"
         ],
         "properties": {
@@ -974,6 +1174,19 @@
           "name": {
             "type": "string"
           },
+          "campus": {
+            "type": "string",
+            "nullable": true,
+            "description": "Campus declarado; null si el estudiante no lo indicó."
+          },
+          "career": {
+            "type": "string",
+            "nullable": true
+          },
+          "cycle": {
+            "type": "string",
+            "nullable": true
+          },
           "rating": {
             "type": "number",
             "minimum": 0,
@@ -983,6 +1196,11 @@
           "review_count": {
             "type": "integer",
             "minimum": 0
+          },
+          "sales_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Acuerdos completados en los que el estudiante fue vendedor."
           },
           "reviews": {
             "type": "array",
@@ -1461,6 +1679,102 @@
         }
       }
     },
+    "/auth/code": {
+      "post": {
+        "summary": "Solicitar código de acceso por correo",
+        "operationId": "post_auth_code",
+        "description": "Crea la cuenta si no existe, sin contraseña, y envía un código de 6 dígitos válido 10 minutos. Solo acepta correos @upc.edu.pe. Un envío por minuto por cuenta.",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Address"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/code/verify": {
+      "post": {
+        "summary": "Entrar con el código enviado por correo",
+        "operationId": "post_auth_code_verify",
+        "description": "Verifica el código (5 intentos) y abre la sesión. Con X-UPCX-Client=mobile devuelve token; con web devuelve Set-Cookie.",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Solo cliente web: upcx_session; HttpOnly; Secure en producción; SameSite=Lax; Path=/api; duración 12 horas.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Verify"
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/verify": {
       "post": {
         "summary": "Verificar correo institucional",
@@ -1700,6 +2014,27 @@
         "description": "Idempotente aunque no se reciba una sesión. Borra la cookie web."
       }
     },
+    "/meta": {
+      "get": {
+        "summary": "Consultar catálogos y puntos de encuentro sugeridos",
+        "operationId": "get_meta",
+        "description": "Público. Los puntos de encuentro son atajos para el formulario, no lugares oficiales.",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [],
+        "security": []
+      }
+    },
     "/listings": {
       "get": {
         "summary": "Buscar avisos no retirados",
@@ -1714,6 +2049,15 @@
                   "items": {
                     "$ref": "#/components/schemas/ListingWithSeller"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de avisos activos que cumplen los filtros, sin considerar la paginación.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             }
@@ -1754,6 +2098,68 @@
             "schema": {
               "type": "string",
               "default": ""
+            }
+          },
+          {
+            "in": "query",
+            "name": "condition",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "Nuevo",
+                "Como nuevo",
+                "Usado"
+              ],
+              "default": ""
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "",
+                "product",
+                "service",
+                "tutoring"
+              ],
+              "default": ""
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_price",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_price",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recent",
+                "price_asc",
+                "price_desc"
+              ],
+              "default": "recent"
             }
           },
           {
@@ -2075,6 +2481,49 @@
           }
         ],
         "description": "Idempotente aunque el favorito o el aviso no exista."
+      }
+    },
+    "/me/profile": {
+      "put": {
+        "summary": "Editar perfil propio",
+        "operationId": "put_me_profile",
+        "description": "Actualiza nombre, campus, carrera, ciclo, idioma y teléfono de cobro. El correo no es editable.",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileInput"
+              }
+            }
+          }
+        }
       }
     },
     "/students/{id}": {

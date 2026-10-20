@@ -1,6 +1,7 @@
 package pe.edu.upc.upcx;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
@@ -14,18 +15,29 @@ class MarketController {
     final Marketplace market; final AuthService auth;
     MarketController(Marketplace market, AuthService auth) { this.market=market; this.auth=auth; }
     record ListingInput(@NotBlank @Size(max=100) String title, @NotBlank @Size(max=2000) String description,
-        @NotNull @DecimalMin("0.01") @DecimalMax("99999999.99") @Digits(integer=8,fraction=2) BigDecimal price,
-        @NotBlank String campus, @NotBlank String category, @NotBlank String condition, @NotNull UUID imageId) {}
+        @NotNull @DecimalMin("0.00") @DecimalMax("99999999.99") @Digits(integer=8,fraction=2) BigDecimal price,
+        @NotBlank String campus, @NotBlank String category, @Size(max=20) String condition, @NotNull UUID imageId,
+        @Pattern(regexp="product|service|tutoring") String type, Boolean continuous) {}
+    record ProfileInput(@NotBlank @Size(max=80) String name, @Size(max=30) String campus, @Size(max=80) String career,
+        @Size(max=20) String cycle, @NotBlank @Pattern(regexp="es|en") String language,
+        @Pattern(regexp="|[0-9+ ]{6,20}") String paymentPhone) {}
     record MessageInput(@NotBlank @Size(max=2000) String content) {}
     record DealInput(@NotNull @DecimalMin("0.01") @DecimalMax("99999999.99") @Digits(integer=8,fraction=2) BigDecimal price,
         @NotBlank String campus, @NotBlank @Size(max=200) String meetingPoint, @NotNull OffsetDateTime meetingAt) {}
     record ReviewInput(@Min(1) @Max(5) int rating, @NotBlank @Size(max=1000) String comment) {}
-    @GetMapping("/listings") Object listings(HttpServletRequest req, @RequestParam(defaultValue="") String q,
+    @GetMapping("/listings") Object listings(HttpServletRequest req, HttpServletResponse res, @RequestParam(defaultValue="") String q,
         @RequestParam(defaultValue="") String campus, @RequestParam(defaultValue="") String category,
-        @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
-        auth.current(req); return market.listings(q,campus,category,limit,offset);
+        @RequestParam(defaultValue="") String condition, @RequestParam(defaultValue="") String type,
+        @RequestParam(name="min_price", required=false) BigDecimal minPrice, @RequestParam(name="max_price", required=false) BigDecimal maxPrice,
+        @RequestParam(defaultValue="recent") String sort, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        auth.current(req);
+        var found = market.search(q,campus,category,condition,type,minPrice,maxPrice,sort,limit,offset);
+        res.setHeader("X-Total-Count", String.valueOf(found.total()));
+        return found.items();
     }
+    @GetMapping("/meta") Object meta() { return market.meta(); }
     @PostMapping("/listings") Object publish(HttpServletRequest req, @Valid @RequestBody ListingInput input) { return market.publish(auth.current(req).id(), input); }
+    @PutMapping("/me/profile") Object profile(HttpServletRequest req, @Valid @RequestBody ProfileInput input) { return market.updateProfile(auth.current(req).id(), input); }
     @GetMapping("/listings/{id}") Object listing(HttpServletRequest req, @PathVariable UUID id) { return market.listing(auth.current(req).id(),id); }
     @GetMapping("/me/listings") Object ownListings(HttpServletRequest req, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
         return market.ownListings(auth.current(req).id(),limit,offset);

@@ -40,7 +40,7 @@ class DealRevisionIntegrationTests {
         db.sql("INSERT INTO images(id,owner_id,content_type,object_key) VALUES (?,?,?,?)")
             .params(image,seller,"image/png",image+".png").update();
         listing = (UUID) market.publish(seller,new MarketController.ListingInput("Prueba de reprogramación",
-            "Aviso sintético",new BigDecimal("65.00"),"Monterrico","Tecnología","Usado",image)).get("id");
+            "Aviso sintético",new BigDecimal("65.00"),"Monterrico","Tecnología","Usado",image,null,null)).get("id");
         conversation = (UUID) market.contact(buyer,listing).get("id");
         mvc = MockMvcBuilders.standaloneSetup(new MarketController(market,auth))
             .setControllerAdvice(new ApiErrors()).build();
@@ -173,10 +173,10 @@ class DealRevisionIntegrationTests {
     void soldListingLeavesActiveCatalogButRemainsInOwnerFavoritesAndHistory() {
         market.favorite(buyer,listing);
         proposeAndAgree();
-        assertTrue(market.listings("","","",100,0).stream().anyMatch(item -> listing.equals(item.get("id"))));
+        assertTrue(market.search("","","","","",null,null,"recent",100,0).items().stream().anyMatch(item -> listing.equals(item.get("id"))));
         market.transition(buyer,conversation,"confirm");
         market.transition(seller,conversation,"confirm");
-        assertFalse(market.listings("","","",100,0).stream().anyMatch(item -> listing.equals(item.get("id"))));
+        assertFalse(market.search("","","","","",null,null,"recent",100,0).items().stream().anyMatch(item -> listing.equals(item.get("id"))));
         assertEquals("sold",market.listing(buyer,listing).get("status"));
         assertTrue(market.ownListings(seller,100,0).stream().anyMatch(item -> listing.equals(item.get("id")) && "sold".equals(item.get("status"))));
         assertTrue(market.favorites(buyer,100,0).stream().anyMatch(item -> listing.equals(item.get("id")) && "sold".equals(item.get("status"))));
