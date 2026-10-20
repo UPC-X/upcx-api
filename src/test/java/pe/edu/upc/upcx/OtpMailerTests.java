@@ -48,7 +48,7 @@ class OtpMailerTests {
             .andExpect(content().json("""
                 {"from":"UPC-X <acceso@example.test>","to":["synthetic@upc.edu.pe"],
                  "subject":"UPC-X · Verifica tu correo",
-                 "text":"Tu código UPC-X es: 123456\nVence en 10 minutos. No lo compartas."}
+                 "text":"Tu código UPC-X es: 123456\nVence en 10 minutos. No lo compartas.\nSi no lo pediste, ignora este correo: sin este código nadie puede usar tu cuenta."}
                 """))
             .andRespond(withSuccess("{\"id\":\"provider-id\"}", MediaType.APPLICATION_JSON));
 

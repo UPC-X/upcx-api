@@ -57,7 +57,7 @@ def photos_status_history_check():
 
 
 def main():
-    assert Client().call('/openapi.json')['info']['version'] == '0.3.1'
+    assert Client().call('/openapi.json')['info']['version'] == '0.3.2'
     code_login_check()
     seller, buyer, stranger = account('web'), account(), account()
     image = seller.upload()

@@ -17,11 +17,16 @@ class AuthController {
     record Register(@NotBlank @Size(max=254) String email, @NotBlank @Size(max=80) String name, @NotBlank @Size(max=72) String password) {}
     record Credentials(@NotBlank @Size(max=254) String email, @NotBlank @Size(max=72) String password) {}
     record Address(@NotBlank @Size(max=254) String email) {}
+    record Resend(@NotBlank @Size(max=254) String email, UUID challengeId) {}
     record Verify(@NotNull UUID challengeId, @NotBlank @Pattern(regexp="[0-9]{6}") String code) {}
     record Reset(@NotNull UUID challengeId, @NotBlank @Pattern(regexp="[0-9]{6}") String code, @NotBlank @Size(max=72) String password) {}
     @PostMapping("/register") Map<?,?> register(@Valid @RequestBody Register r) { return Map.of("challengeId", auth.register(r.email(), r.name(), r.password())); }
-    @PostMapping("/resend") Map<?,?> resend(@Valid @RequestBody Address r) { return Map.of("challengeId", auth.request(r.email(), "verify")); }
-    @PostMapping("/verify") Map<?,?> verify(@Valid @RequestBody Verify r) { auth.verify(r.challengeId(),r.code(),"verify",null); return Map.of("message","Correo verificado. Ya puedes ingresar."); }
+    @PostMapping("/resend") Map<?,?> resend(@Valid @RequestBody Resend r) { return Map.of("challengeId", auth.request(r.email(), "verify", r.challengeId())); }
+    @PostMapping("/verify") Map<?,?> verify(@Valid @RequestBody Verify r) {
+        var student = auth.verify(r.challengeId(),r.code(),"verify",null);
+        return Map.of("message", auth.hasPassword(student) ? "Correo verificado. Ya puedes ingresar."
+            : "Correo verificado. Crea tu contraseña desde «Olvidé mi contraseña» o entra con un código desde la app.");
+    }
     @PostMapping("/forgot") Map<?,?> forgot(@Valid @RequestBody Address r) { return Map.of("challengeId", auth.request(r.email(), "reset")); }
     @PostMapping("/reset") Map<?,?> reset(@Valid @RequestBody Reset r) { auth.verify(r.challengeId(),r.code(),"reset",r.password()); return Map.of("message","Contraseña actualizada. Inicia sesión."); }
     @PostMapping("/login") Map<?,?> login(@Valid @RequestBody Credentials r, HttpServletRequest req, HttpServletResponse res) {

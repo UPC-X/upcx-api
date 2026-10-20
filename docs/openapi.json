@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.3.1",
+    "version": "0.3.2",
     "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de negocio usan {message}; los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
   },
   "servers": [
@@ -88,6 +88,23 @@
           "email": {
             "type": "string",
             "format": "email"
+          }
+        }
+      },
+      "Resend": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Desafío del registro que se está reenviando. Solo con él se conservan el nombre y la contraseña escritos al registrarse."
           }
         }
       },
@@ -1752,6 +1769,7 @@
     "/auth/register": {
       "post": {
         "summary": "Registrar cuenta y enviar código",
+        "description": "Envía un código al correo. El nombre y la contraseña quedan en este desafío y solo se aplican al completarlo. Una cuenta sin verificar puede registrarse de nuevo (un envío por minuto); 409 solo si la cuenta ya está verificada.",
         "operationId": "post_auth_register",
         "responses": {
           "200": {
@@ -1951,6 +1969,7 @@
     "/auth/verify": {
       "post": {
         "summary": "Verificar correo institucional",
+        "description": "Si el desafío es el del registro, aplica su nombre y contraseña. Con un código reenviado sin ese desafío, la cuenta queda verificada sin contraseña: créala con la recuperación o entra con un código desde la app.",
         "operationId": "post_auth_verify",
         "responses": {
           "200": {
@@ -2030,7 +2049,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Address"
+                "$ref": "#/components/schemas/Resend"
               }
             }
           }
@@ -2086,6 +2105,7 @@
     "/auth/reset": {
       "post": {
         "summary": "Restablecer contraseña y revocar sesiones",
+        "description": "El código prueba que el correo es tuyo: si la cuenta no estaba verificada, también la verifica.",
         "operationId": "post_auth_reset",
         "responses": {
           "200": {
