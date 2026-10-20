@@ -15,6 +15,20 @@ class Marketplace {
     final JdbcClient db;
     static final List<String> CAMPUSES = List.of("Monterrico", "San Miguel", "San Isidro", "Villa");
     static final List<String> CATEGORIES = List.of("Tecnología", "Libros", "Ropa", "Otros");
+    static final List<String> CONDITIONS = List.of("Nuevo", "Como nuevo", "Usado");
+    static final List<String> TYPES = List.of("product", "service", "tutoring");
+    static final List<String> LANGUAGES = List.of("es", "en");
+    // Quick picks only: they are not official meeting points.
+    static final List<String> SUGGESTED_MEETING_POINTS = List.of("Entrada principal", "Biblioteca", "Cafetería");
+    static final Map<String,String> SORTS = Map.of(
+        "recent", "l.created_at DESC,l.id DESC",
+        "price_asc", "l.price ASC,l.created_at DESC,l.id DESC",
+        "price_desc", "l.price DESC,l.created_at DESC,l.id DESC");
+    // Shared by the page query and its count, so X-Total-Count always matches the filters.
+    static final String ACTIVE_LISTINGS = " FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.status IN ('available','reserved')"
+        + " AND (l.title ILIKE ? OR l.description ILIKE ?) AND (? = '' OR l.campus = ?) AND (? = '' OR l.category = ?)"
+        + " AND (? = '' OR l.condition = ?) AND (? = '' OR l.type = ?)"
+        + " AND (CAST(? AS numeric) IS NULL OR l.price >= CAST(? AS numeric)) AND (CAST(? AS numeric) IS NULL OR l.price <= CAST(? AS numeric))";
     Marketplace(JdbcClient db) { this.db = db; }
     Map<String,Object> row(String sql, Object... args) {
         return db.sql(sql).params(args).query().listOfRows().stream().findFirst()
@@ -24,13 +38,20 @@ class Marketplace {
     void page(int limit, int offset) {
         if (limit < 1 || limit > 100 || offset < 0) throw bad("Usa un límite entre 1 y 100 y un desplazamiento no negativo.");
     }
-    List<Map<String,Object>> listings(String query, String campus, String category) {
-        return listings(query,campus,category,100,0);
-    }
-    List<Map<String,Object>> listings(String query, String campus, String category, int limit, int offset) {
+    record Search(List<Map<String,Object>> items, long total) {}
+    Search search(String query, String campus, String category, String condition, String type, BigDecimal minPrice, BigDecimal maxPrice, String sort, int limit, int offset) {
         page(limit,offset);
-        return db.sql("SELECT l.*, s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.status IN ('available','reserved') AND l.title ILIKE ? AND (? = '' OR l.campus = ?) AND (? = '' OR l.category = ?) ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
-            .params("%"+query+"%",campus,campus,category,category,limit,offset).query().listOfRows();
+        if (!SORTS.containsKey(sort)) throw bad("Ordena por recientes, precio ascendente o precio descendente.");
+        if (!condition.isEmpty() && !CONDITIONS.contains(condition) || !type.isEmpty() && !TYPES.contains(type)) throw bad("Filtro de condición o tipo no válido.");
+        if (minPrice != null && minPrice.signum() < 0 || maxPrice != null && maxPrice.signum() < 0) throw bad("El precio no puede ser negativo.");
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) throw bad("El precio mínimo no puede superar al máximo.");
+        var term = "%"+query+"%";
+        var filters = Arrays.asList(term,term,campus,campus,category,category,condition,condition,type,type,minPrice,minPrice,maxPrice,maxPrice);
+        var total = db.sql("SELECT count(*)"+ACTIVE_LISTINGS).params(filters.toArray()).query(Long.class).single();
+        var pageArgs = new ArrayList<Object>(filters); pageArgs.add(limit); pageArgs.add(offset);
+        var items = db.sql("SELECT l.*,s.name AS seller_name"+ACTIVE_LISTINGS+" ORDER BY "+SORTS.get(sort)+" LIMIT ? OFFSET ?")
+            .params(pageArgs.toArray()).query().listOfRows();
+        return new Search(items,total);
     }
     Map<String,Object> listing(UUID user, UUID id) {
         return row("SELECT l.*,s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.id=? AND (l.status <> 'withdrawn' OR l.seller_id=?)",id,user);
@@ -40,8 +61,14 @@ class Marketplace {
         return db.sql("SELECT l.*,s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.seller_id=? ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
             .params(user,limit,offset).query().listOfRows();
     }
+    static String listingType(MarketController.ListingInput input) { return input.type() == null || input.type().isBlank() ? "product" : input.type().strip(); }
+    static String listingCondition(MarketController.ListingInput input) { return blankToNull(input.condition()); }
+    static String blankToNull(String value) { return value == null || value.isBlank() ? null : value.strip(); }
     void validateListing(UUID user, MarketController.ListingInput input) {
-        if (!CAMPUSES.contains(input.campus()) || !CATEGORIES.contains(input.category()) || !List.of("Nuevo","Usado").contains(input.condition())) throw bad("Selecciona campus, categoría y condición válidos.");
+        var type = listingType(input); var condition = listingCondition(input);
+        if (!CAMPUSES.contains(input.campus()) || !CATEGORIES.contains(input.category()) || !TYPES.contains(type)) throw bad("Selecciona campus, categoría y tipo válidos.");
+        if ("product".equals(type) && (condition == null || !CONDITIONS.contains(condition))) throw bad("Selecciona una condición válida para el producto.");
+        if (!"product".equals(type) && condition != null) throw bad("Los servicios y las tutorías no llevan condición.");
         var image = row("SELECT * FROM images WHERE id=?", input.imageId());
         require(user.equals(image.get("owner_id")) && "listing".equals(image.get("purpose")));
     }
@@ -58,8 +85,8 @@ class Marketplace {
     Map<String,Object> publish(UUID user, MarketController.ListingInput input) {
         validateListing(user,input);
         var id = UUID.randomUUID();
-        db.sql("INSERT INTO listings(id,seller_id,title,description,price,campus,category,condition,image_id) VALUES (?,?,?,?,?,?,?,?,?)")
-            .params(id,user,input.title().strip(),input.description().strip(),input.price(),input.campus(),input.category(),input.condition(),input.imageId()).update();
+        db.sql("INSERT INTO listings(id,seller_id,title,description,price,campus,category,condition,image_id,type,continuous) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+            .params(id,user,input.title().strip(),input.description().strip(),input.price(),input.campus(),input.category(),listingCondition(input),input.imageId(),listingType(input),Boolean.TRUE.equals(input.continuous())).update();
         return row("SELECT * FROM listings WHERE id=?",id);
     }
     @Transactional
@@ -67,8 +94,8 @@ class Marketplace {
         var listing = editableListing(user,id);
         if (!"available".equals(listing.get("status"))) throw conflict("El aviso ya fue retirado.");
         validateListing(user,input);
-        db.sql("UPDATE listings SET title=?,description=?,price=?,campus=?,category=?,condition=?,image_id=? WHERE id=?")
-            .params(input.title().strip(),input.description().strip(),input.price(),input.campus(),input.category(),input.condition(),input.imageId(),id).update();
+        db.sql("UPDATE listings SET title=?,description=?,price=?,campus=?,category=?,condition=?,image_id=?,type=?,continuous=? WHERE id=?")
+            .params(input.title().strip(),input.description().strip(),input.price(),input.campus(),input.category(),listingCondition(input),input.imageId(),listingType(input),Boolean.TRUE.equals(input.continuous()),id).update();
         return listing(user,id);
     }
     @Transactional
@@ -94,12 +121,29 @@ class Marketplace {
     }
     Map<String,Object> studentProfile(UUID id, int limit, int offset) {
         page(limit,offset);
-        var profile = new LinkedHashMap<>(row("SELECT id,name FROM students WHERE id=? AND verified",id));
+        var profile = new LinkedHashMap<>(row("SELECT id,name,campus,career,cycle FROM students WHERE id=? AND verified",id));
+        profile.put("sales_count",db.sql("SELECT count(*) FROM deals d JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND l.seller_id=?").param(id).query(Long.class).single());
         String received = " FROM reviews r JOIN deals d ON d.id=r.deal_id JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND (CASE WHEN r.reviewer_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END)=?";
         profile.putAll(row("SELECT coalesce(round(avg(r.rating),2),0) AS rating,count(*) AS review_count"+received,id));
         profile.put("reviews",db.sql("SELECT r.id,r.reviewer_id,r.rating,r.comment,r.created_at,s.name AS reviewer_name FROM reviews r JOIN students s ON s.id=r.reviewer_id JOIN deals d ON d.id=r.deal_id JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND (CASE WHEN r.reviewer_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END)=? ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?")
             .params(id,limit,offset).query().listOfRows());
         return profile;
+    }
+    Map<String,Object> meta() {
+        var points = new LinkedHashMap<String,Object>();
+        for (var campus : CAMPUSES) points.put(campus, SUGGESTED_MEETING_POINTS);
+        var meta = new LinkedHashMap<String,Object>();
+        meta.put("campuses", CAMPUSES); meta.put("categories", CATEGORIES); meta.put("conditions", CONDITIONS);
+        meta.put("types", TYPES); meta.put("suggested_meeting_points", points);
+        return meta;
+    }
+    @Transactional
+    Map<String,Object> updateProfile(UUID user, MarketController.ProfileInput input) {
+        var campus = blankToNull(input.campus());
+        if (campus != null && !CAMPUSES.contains(campus)) throw bad("Selecciona un campus válido.");
+        db.sql("UPDATE students SET name=?,campus=?,career=?,cycle=?,language=?,payment_phone=? WHERE id=?")
+            .params(input.name().strip(),campus,blankToNull(input.career()),blankToNull(input.cycle()),input.language(),blankToNull(input.paymentPhone()),user).update();
+        return row("SELECT id,email,name,campus,career,cycle,language,payment_phone FROM students WHERE id=?",user);
     }
     void activity(UUID id) {
         db.sql("UPDATE conversations SET last_activity_at=clock_timestamp() WHERE id=?").param(id).update();

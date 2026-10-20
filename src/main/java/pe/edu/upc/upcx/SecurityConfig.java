@@ -33,6 +33,7 @@ class SecurityConfig {
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-UPCX-Client"));
         cors.setAllowCredentials(true);
+        cors.setExposedHeaders(List.of("X-Total-Count"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
         // A required non-simple header plus exact-origin CORS blocks cross-site form/JS requests.
