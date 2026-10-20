@@ -29,6 +29,7 @@ services:
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       COOKIE_SECURE: "false"
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://127.0.0.1:4200,http://localhost:4200}
     ports: ["127.0.0.1:8080:8080"]
     volumes: ["uploads:/app/uploads"]
 volumes:

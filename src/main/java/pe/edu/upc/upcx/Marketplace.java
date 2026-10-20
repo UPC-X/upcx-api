@@ -29,7 +29,7 @@ class Marketplace {
     }
     List<Map<String,Object>> listings(String query, String campus, String category, int limit, int offset) {
         page(limit,offset);
-        return db.sql("SELECT l.*, s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.status <> 'withdrawn' AND l.title ILIKE ? AND (? = '' OR l.campus = ?) AND (? = '' OR l.category = ?) ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
+        return db.sql("SELECT l.*, s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.status IN ('available','reserved') AND l.title ILIKE ? AND (? = '' OR l.campus = ?) AND (? = '' OR l.category = ?) ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
             .params("%"+query+"%",campus,campus,category,category,limit,offset).query().listOfRows();
     }
     Map<String,Object> listing(UUID user, UUID id) {
@@ -147,14 +147,38 @@ class Marketplace {
         var c = conversation(user,id);
         var listing = row("SELECT * FROM listings WHERE id=? FOR UPDATE",c.get("listing_id"));
         if (!"available".equals(listing.get("status"))) throw conflict("El aviso ya no está disponible.");
-        if (!input.campus().equals(listing.get("campus"))) throw bad("El encuentro debe corresponder al campus del aviso.");
-        if (!input.meetingAt().isAfter(OffsetDateTime.now())) throw bad("Elige una fecha futura.");
+        validateDeal(input,listing);
         if (db.sql("SELECT count(*) FROM deals WHERE conversation_id=?").param(id).query(Integer.class).single() > 0) throw conflict("Esta conversación ya tiene un acuerdo.");
         var deal = UUID.randomUUID();
-        db.sql("INSERT INTO deals(id,conversation_id,price,campus,meeting_point,meeting_at,buyer_accepted,seller_accepted) VALUES (?,?,?,?,?,?,?,?)")
-            .params(deal,id,input.price(),input.campus(),input.meetingPoint().strip(),input.meetingAt(),user.equals(c.get("buyer_id")),user.equals(c.get("seller_id"))).update();
+        db.sql("INSERT INTO deals(id,conversation_id,price,campus,meeting_point,meeting_at,buyer_accepted,seller_accepted,proposer_id) VALUES (?,?,?,?,?,?,?,?,?)")
+            .params(deal,id,input.price(),input.campus(),input.meetingPoint().strip(),input.meetingAt(),user.equals(c.get("buyer_id")),user.equals(c.get("seller_id")),user).update();
         activity(id);
         return detail(user,id);
+    }
+    void validateDeal(MarketController.DealInput input, Map<String,Object> listing) {
+        if (!input.campus().equals(listing.get("campus"))) throw bad("El encuentro debe corresponder al campus del aviso.");
+        if (!input.meetingAt().isAfter(OffsetDateTime.now())) throw bad("Elige una fecha futura.");
+    }
+    @Transactional
+    Map<String,Object> updateDeal(UUID user, UUID conversationId, MarketController.DealInput input) {
+        var c = conversation(user,conversationId);
+        // Match transitions: lock the listing before its deal, including while releasing a reservation.
+        var listing = row("SELECT * FROM listings WHERE id=? FOR UPDATE",c.get("listing_id"));
+        var d = row("SELECT * FROM deals WHERE conversation_id=? FOR UPDATE",conversationId);
+        var id = d.get("id");
+        if (!List.of("proposed","agreed").contains(d.get("status"))) throw conflict("No puedes modificar un acuerdo completado o cancelado.");
+        if (Boolean.TRUE.equals(d.get("buyer_confirmed")) || Boolean.TRUE.equals(d.get("seller_confirmed"))) throw conflict("Ya se confirmó una entrega. Completa la confirmación o cancela el acuerdo antes de continuar.");
+        boolean ownReservation = "reserved".equals(listing.get("status")) && id.equals(listing.get("reserved_deal_id"));
+        if (!"available".equals(listing.get("status")) && !ownReservation) throw conflict("Otra coordinación ya reservó el aviso o dejó de estar disponible.");
+        validateDeal(input,listing);
+        boolean buyer = user.equals(c.get("buyer_id"));
+        // A revision is accepted only by its editor; the counterpart must accept the new terms.
+        db.sql("UPDATE deals SET price=?,campus=?,meeting_point=?,meeting_at=?,status='proposed',buyer_accepted=?,seller_accepted=?,buyer_confirmed=false,seller_confirmed=false WHERE id=?")
+            .params(input.price(),input.campus(),input.meetingPoint().strip(),input.meetingAt(),buyer,!buyer,id).update();
+        db.sql("UPDATE listings SET status='available',reserved_deal_id=NULL WHERE id=? AND reserved_deal_id=? AND status='reserved'")
+            .params(c.get("listing_id"),id).update();
+        activity(conversationId);
+        return detail(user,conversationId);
     }
     @Transactional
     Map<String,Object> transition(UUID user, UUID conversationId, String action) {
