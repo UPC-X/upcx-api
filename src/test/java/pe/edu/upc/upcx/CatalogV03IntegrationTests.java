@@ -59,7 +59,7 @@ class CatalogV03IntegrationTests {
         db.sql("INSERT INTO images(id,owner_id,content_type,object_key) VALUES (?,?,'image/jpeg',?)")
             .params(image, seller, image + ".jpg").update();
         return market.publish(seller, new MarketController.ListingInput("Aviso " + token, "Descripción " + token,
-            new BigDecimal(price), "Monterrico", "Libros", condition, image, type, false));
+            new BigDecimal(price), "Monterrico", "Libros", condition, image, null, type, false));
     }
 
     @Test

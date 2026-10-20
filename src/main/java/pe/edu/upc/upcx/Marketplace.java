@@ -38,6 +38,22 @@ class Marketplace {
     void page(int limit, int offset) {
         if (limit < 1 || limit > 100 || offset < 0) throw bad("Usa un límite entre 1 y 100 y un desplazamiento no negativo.");
     }
+    // Photos are attached in one query per response, so lists stay flat instead of issuing one query per listing.
+    List<Map<String,Object>> withPhotos(List<Map<String,Object>> listings) {
+        if (listings.isEmpty()) return listings;
+        var ids = listings.stream().map(listing -> listing.get("id")).toList();
+        var placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+        var photos = db.sql("SELECT listing_id,image_id FROM listing_images WHERE listing_id IN ("+placeholders+") ORDER BY listing_id,position")
+            .params(ids.toArray()).query().listOfRows();
+        var byListing = new HashMap<Object,List<Object>>();
+        for (var photo : photos) byListing.computeIfAbsent(photo.get("listing_id"), key -> new ArrayList<>()).add(photo.get("image_id"));
+        for (var listing : listings) listing.put("image_ids", byListing.getOrDefault(listing.get("id"), List.of(listing.get("image_id"))));
+        return listings;
+    }
+    Map<String,Object> withPhotos(Map<String,Object> listing) {
+        withPhotos(new ArrayList<>(List.of(listing)));
+        return listing;
+    }
     record Search(List<Map<String,Object>> items, long total) {}
     Search search(String query, String campus, String category, String condition, String type, BigDecimal minPrice, BigDecimal maxPrice, String sort, int limit, int offset) {
         page(limit,offset);
@@ -51,26 +67,39 @@ class Marketplace {
         var pageArgs = new ArrayList<Object>(filters); pageArgs.add(limit); pageArgs.add(offset);
         var items = db.sql("SELECT l.*,s.name AS seller_name"+ACTIVE_LISTINGS+" ORDER BY "+SORTS.get(sort)+" LIMIT ? OFFSET ?")
             .params(pageArgs.toArray()).query().listOfRows();
-        return new Search(items,total);
+        return new Search(withPhotos(items),total);
     }
     Map<String,Object> listing(UUID user, UUID id) {
-        return row("SELECT l.*,s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.id=? AND (l.status <> 'withdrawn' OR l.seller_id=?)",id,user);
+        return withPhotos(row("SELECT l.*,s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.id=? AND (l.status <> 'withdrawn' OR l.seller_id=?)",id,user));
     }
     List<Map<String,Object>> ownListings(UUID user, int limit, int offset) {
         page(limit,offset);
-        return db.sql("SELECT l.*,s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.seller_id=? ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
-            .params(user,limit,offset).query().listOfRows();
+        return withPhotos(db.sql("SELECT l.*,s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.seller_id=? ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
+            .params(user,limit,offset).query().listOfRows());
     }
     static String listingType(MarketController.ListingInput input) { return input.type() == null || input.type().isBlank() ? "product" : input.type().strip(); }
     static String listingCondition(MarketController.ListingInput input) { return blankToNull(input.condition()); }
     static String blankToNull(String value) { return value == null || value.isBlank() ? null : value.strip(); }
-    void validateListing(UUID user, MarketController.ListingInput input) {
+    static final int MAX_PHOTOS = 5;
+    // imageId is the single-photo form kept for older clients; when both are sent, imageId must be the cover.
+    static List<UUID> photos(MarketController.ListingInput input) {
+        var ids = input.imageIds() == null || input.imageIds().isEmpty()
+            ? (input.imageId() == null ? List.<UUID>of() : List.of(input.imageId())) : input.imageIds();
+        if (ids.isEmpty() || ids.size() > MAX_PHOTOS || ids.stream().distinct().count() != ids.size()) throw bad("Usa entre 1 y 5 fotos distintas.");
+        if (input.imageId() != null && !input.imageId().equals(ids.get(0))) throw bad("La portada debe ser la primera foto.");
+        return ids;
+    }
+    List<UUID> validateListing(UUID user, MarketController.ListingInput input) {
         var type = listingType(input); var condition = listingCondition(input);
         if (!CAMPUSES.contains(input.campus()) || !CATEGORIES.contains(input.category()) || !TYPES.contains(type)) throw bad("Selecciona campus, categoría y tipo válidos.");
         if ("product".equals(type) && (condition == null || !CONDITIONS.contains(condition))) throw bad("Selecciona una condición válida para el producto.");
         if (!"product".equals(type) && condition != null) throw bad("Los servicios y las tutorías no llevan condición.");
-        var image = row("SELECT * FROM images WHERE id=?", input.imageId());
-        require(user.equals(image.get("owner_id")) && "listing".equals(image.get("purpose")));
+        var photos = photos(input);
+        for (var photo : photos) {
+            var image = row("SELECT * FROM images WHERE id=?", photo);
+            require(user.equals(image.get("owner_id")) && "listing".equals(image.get("purpose")));
+        }
+        return photos;
     }
     Map<String,Object> editableListing(UUID user, UUID id) {
         var listing = row("SELECT * FROM listings WHERE id=? FOR UPDATE",id);
@@ -83,19 +112,27 @@ class Marketplace {
     }
     @Transactional
     Map<String,Object> publish(UUID user, MarketController.ListingInput input) {
-        validateListing(user,input);
+        var photos = validateListing(user,input);
         var id = UUID.randomUUID();
         db.sql("INSERT INTO listings(id,seller_id,title,description,price,campus,category,condition,image_id,type,continuous) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-            .params(id,user,input.title().strip(),input.description().strip(),input.price(),input.campus(),input.category(),listingCondition(input),input.imageId(),listingType(input),Boolean.TRUE.equals(input.continuous())).update();
-        return row("SELECT * FROM listings WHERE id=?",id);
+            .params(id,user,input.title().strip(),input.description().strip(),input.price(),input.campus(),input.category(),listingCondition(input),photos.get(0),listingType(input),Boolean.TRUE.equals(input.continuous())).update();
+        savePhotos(id,photos);
+        return withPhotos(row("SELECT * FROM listings WHERE id=?",id));
+    }
+    void savePhotos(UUID listing, List<UUID> photos) {
+        for (int position = 0; position < photos.size(); position++) {
+            db.sql("INSERT INTO listing_images(listing_id,image_id,position) VALUES (?,?,?)").params(listing,photos.get(position),position).update();
+        }
     }
     @Transactional
     Map<String,Object> updateListing(UUID user, UUID id, MarketController.ListingInput input) {
         var listing = editableListing(user,id);
-        if (!"available".equals(listing.get("status"))) throw conflict("El aviso ya fue retirado.");
-        validateListing(user,input);
+        if ("withdrawn".equals(listing.get("status"))) throw conflict("El aviso ya fue retirado.");
+        var photos = validateListing(user,input);
         db.sql("UPDATE listings SET title=?,description=?,price=?,campus=?,category=?,condition=?,image_id=?,type=?,continuous=? WHERE id=?")
-            .params(input.title().strip(),input.description().strip(),input.price(),input.campus(),input.category(),listingCondition(input),input.imageId(),listingType(input),Boolean.TRUE.equals(input.continuous()),id).update();
+            .params(input.title().strip(),input.description().strip(),input.price(),input.campus(),input.category(),listingCondition(input),photos.get(0),listingType(input),Boolean.TRUE.equals(input.continuous()),id).update();
+        db.sql("DELETE FROM listing_images WHERE listing_id=?").param(id).update();
+        savePhotos(id,photos);
         return listing(user,id);
     }
     @Transactional
@@ -104,10 +141,40 @@ class Marketplace {
         db.sql("UPDATE listings SET status='withdrawn' WHERE id=?").param(id).update();
         return listing(user,id);
     }
+    // Sellers switch between available, paused and sold. Reservations and withdrawals are never set by hand.
+    @Transactional
+    Map<String,Object> changeStatus(UUID user, UUID id, String target) {
+        if (!List.of("available","paused","sold").contains(target)) throw bad("Estado no válido: usa disponible, pausado o vendido.");
+        var listing = editableListing(user,id);
+        var current = (String) listing.get("status");
+        if (target.equals(current)) return listing(user,id);
+        if ("withdrawn".equals(current)) throw conflict("El aviso ya fue retirado.");
+        var allowed = switch (target) {
+            case "paused" -> "available".equals(current);
+            case "available" -> "paused".equals(current);
+            default -> List.of("available","paused").contains(current);
+        };
+        if (!allowed) throw conflict("Ese cambio de estado no está permitido para este aviso.");
+        db.sql("UPDATE listings SET status=? WHERE id=?").params(target,id).update();
+        return listing(user,id);
+    }
     List<Map<String,Object>> favorites(UUID user, int limit, int offset) {
         page(limit,offset);
-        return db.sql("SELECT l.*,s.name AS seller_name,f.created_at AS favorited_at FROM favorites f JOIN listings l ON l.id=f.listing_id JOIN students s ON s.id=l.seller_id WHERE f.student_id=? AND l.status <> 'withdrawn' ORDER BY f.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
-            .params(user,limit,offset).query().listOfRows();
+        return withPhotos(db.sql("SELECT l.*,s.name AS seller_name,f.created_at AS favorited_at FROM favorites f JOIN listings l ON l.id=f.listing_id JOIN students s ON s.id=l.seller_id WHERE f.student_id=? AND l.status <> 'withdrawn' ORDER BY f.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
+            .params(user,limit,offset).query().listOfRows());
+    }
+    // Completed deals only. Buyers see the seller as counterpart; sellers see the buyer.
+    List<Map<String,Object>> history(UUID user, String role, int limit, int offset) {
+        page(limit,offset);
+        if (!List.of("buying","selling").contains(role)) throw bad("Elige compras (buying) o ventas (selling).");
+        var buying = "buying".equals(role);
+        var mine = buying ? "c.buyer_id" : "l.seller_id";
+        var theirs = buying ? "l.seller_id" : "c.buyer_id";
+        return db.sql("SELECT d.id AS deal_id,c.id AS conversation_id,l.id AS listing_id,l.title,d.price,d.campus,d.meeting_at,s.name AS counterpart_name,"
+            + " EXISTS (SELECT 1 FROM reviews r WHERE r.deal_id=d.id AND r.reviewer_id=?) AS reviewed"
+            + " FROM deals d JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id="+theirs
+            + " WHERE d.status='completed' AND "+mine+"=? ORDER BY d.meeting_at DESC,d.id DESC LIMIT ? OFFSET ?")
+            .params(user,user,limit,offset).query().listOfRows();
     }
     @Transactional
     Map<String,Object> favorite(UUID user, UUID id) {
@@ -125,6 +192,11 @@ class Marketplace {
         profile.put("sales_count",db.sql("SELECT count(*) FROM deals d JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND l.seller_id=?").param(id).query(Long.class).single());
         String received = " FROM reviews r JOIN deals d ON d.id=r.deal_id JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND (CASE WHEN r.reviewer_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END)=?";
         profile.putAll(row("SELECT coalesce(round(avg(r.rating),2),0) AS rating,count(*) AS review_count"+received,id));
+        var breakdown = new LinkedHashMap<String,Object>();
+        for (int stars = 1; stars <= 5; stars++) breakdown.put(String.valueOf(stars), 0L);
+        db.sql("SELECT r.rating,count(*) AS total"+received+" GROUP BY r.rating").param(id).query().listOfRows()
+            .forEach(count -> breakdown.put(String.valueOf(count.get("rating")), count.get("total")));
+        profile.put("rating_breakdown", breakdown);
         profile.put("reviews",db.sql("SELECT r.id,r.reviewer_id,r.rating,r.comment,r.created_at,s.name AS reviewer_name FROM reviews r JOIN students s ON s.id=r.reviewer_id JOIN deals d ON d.id=r.deal_id JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND (CASE WHEN r.reviewer_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END)=? ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?")
             .params(id,limit,offset).query().listOfRows());
         return profile;
@@ -167,8 +239,20 @@ class Marketplace {
     }
     List<Map<String,Object>> conversations(UUID user, int limit, int offset) {
         page(limit,offset);
-        return db.sql("SELECT c.*,l.title,s.name AS seller_name,b.name AS buyer_name FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id WHERE c.buyer_id=? OR l.seller_id=? ORDER BY c.last_activity_at DESC,c.id DESC LIMIT ? OFFSET ?")
-            .params(user,user,limit,offset).query().listOfRows();
+        return db.sql("SELECT c.*,l.title,s.name AS seller_name,b.name AS buyer_name,"
+            + " (SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,"
+            + " (SELECT max(m.created_at) FROM messages m WHERE m.conversation_id=c.id) AS last_message_at,"
+            + " (SELECT count(*) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>?"
+            + "   AND m.created_at > coalesce((SELECT r.read_at FROM conversation_reads r WHERE r.conversation_id=c.id AND r.student_id=?),'-infinity')) AS unread_count"
+            + " FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id"
+            + " WHERE c.buyer_id=? OR l.seller_id=? ORDER BY c.last_activity_at DESC,c.id DESC LIMIT ? OFFSET ?")
+            .params(user,user,user,user,limit,offset).query().listOfRows();
+    }
+    @Transactional
+    void markRead(UUID user, UUID id) {
+        conversation(user,id);
+        db.sql("INSERT INTO conversation_reads(conversation_id,student_id,read_at) VALUES (?,?,clock_timestamp()) ON CONFLICT (conversation_id,student_id) DO UPDATE SET read_at=excluded.read_at")
+            .params(id,user).update();
     }
     Map<String,Object> detail(UUID user, UUID id) {
         var c = new HashMap<>(conversation(user,id));

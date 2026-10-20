@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de negocio usan {message}; los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
   },
   "servers": [
@@ -139,8 +139,7 @@
           "description",
           "price",
           "campus",
-          "category",
-          "imageId"
+          "category"
         ],
         "properties": {
           "title": {
@@ -190,7 +189,18 @@
           },
           "imageId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Foto única; forma anterior de imageIds con una sola foto."
+          },
+          "imageIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fotos en orden; la primera es la portada. Obligatorio si no se envía imageId."
           },
           "type": {
             "type": "string",
@@ -505,7 +515,8 @@
           "created_at",
           "reserved_deal_id",
           "type",
-          "continuous"
+          "continuous",
+          "image_ids"
         ],
         "properties": {
           "id": {
@@ -562,10 +573,21 @@
             "type": "string",
             "format": "uuid"
           },
+          "image_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fotos en orden; la primera es la portada (image_id)."
+          },
           "status": {
             "type": "string",
             "enum": [
               "available",
+              "paused",
               "reserved",
               "sold",
               "withdrawn"
@@ -611,7 +633,8 @@
           "reserved_deal_id",
           "seller_name",
           "type",
-          "continuous"
+          "continuous",
+          "image_ids"
         ],
         "properties": {
           "id": {
@@ -668,10 +691,21 @@
             "type": "string",
             "format": "uuid"
           },
+          "image_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fotos en orden; la primera es la portada (image_id)."
+          },
           "status": {
             "type": "string",
             "enum": [
               "available",
+              "paused",
               "reserved",
               "sold",
               "withdrawn"
@@ -720,7 +754,8 @@
           "seller_name",
           "favorited_at",
           "type",
-          "continuous"
+          "continuous",
+          "image_ids"
         ],
         "properties": {
           "type": {
@@ -788,10 +823,21 @@
             "type": "string",
             "format": "uuid"
           },
+          "image_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Fotos en orden; la primera es la portada (image_id)."
+          },
           "status": {
             "type": "string",
             "enum": [
               "available",
+              "paused",
               "reserved",
               "sold",
               "withdrawn"
@@ -858,7 +904,10 @@
           "last_activity_at",
           "title",
           "seller_name",
-          "buyer_name"
+          "buyer_name",
+          "last_message",
+          "last_message_at",
+          "unread_count"
         ],
         "properties": {
           "id": {
@@ -889,6 +938,22 @@
           },
           "buyer_name": {
             "type": "string"
+          },
+          "last_message": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000,
+            "description": "Contenido del último mensaje, o null si no hay mensajes."
+          },
+          "last_message_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "unread_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Mensajes de la contraparte posteriores a la última lectura del estudiante."
           }
         }
       },
@@ -1164,7 +1229,8 @@
           "rating",
           "review_count",
           "sales_count",
-          "reviews"
+          "reviews",
+          "rating_breakdown"
         ],
         "properties": {
           "id": {
@@ -1206,6 +1272,39 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PublicReview"
+            }
+          },
+          "rating_breakdown": {
+            "type": "object",
+            "required": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "description": "Reseñas recibidas por estrellas; claves \"1\" a \"5\".",
+            "properties": {
+              "1": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "2": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "3": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "4": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "5": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           }
         }
@@ -1276,6 +1375,7 @@
             "type": "string",
             "enum": [
               "available",
+              "paused",
               "reserved",
               "sold",
               "withdrawn"
@@ -1452,6 +1552,79 @@
           }
         },
         "description": "Documento OpenAPI publicado por la API, generado desde la misma fuente de contrato incluida en el artefacto."
+      },
+      "StatusInput": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "paused",
+              "sold"
+            ],
+            "description": "Disponible, pausado o vendido. Pausar y reactivar no aplica a avisos reservados, vendidos o retirados."
+          }
+        }
+      },
+      "HistoryItem": {
+        "type": "object",
+        "required": [
+          "deal_id",
+          "conversation_id",
+          "listing_id",
+          "title",
+          "price",
+          "campus",
+          "meeting_at",
+          "counterpart_name",
+          "reviewed"
+        ],
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0,
+            "multipleOf": 0.01
+          },
+          "campus": {
+            "type": "string",
+            "enum": [
+              "Monterrico",
+              "San Miguel",
+              "San Isidro",
+              "Villa"
+            ]
+          },
+          "meeting_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counterpart_name": {
+            "type": "string"
+          },
+          "reviewed": {
+            "type": "boolean",
+            "description": "true si el estudiante ya dejó su reseña de esta entrega."
+          }
+        }
       }
     },
     "parameters": {
@@ -2295,7 +2468,7 @@
             }
           }
         },
-        "description": "Reemplaza los campos editables del aviso. Requiere imagen pública propia y ausencia de acuerdos proposed/agreed. No permite avisos reservados, vendidos o retirados."
+        "description": "Reemplaza los campos editables del aviso. Requiere de 1 a 5 fotos públicas propias (la primera es la portada) y ausencia de acuerdos proposed/agreed. No permite avisos reservados, vendidos o retirados."
       },
       "delete": {
         "summary": "Retirar aviso propio",
@@ -2333,6 +2506,58 @@
           }
         ],
         "description": "Retiro lógico idempotente: conserva datos e historial y asigna status=withdrawn. Rechaza avisos reservados, vendidos o con acuerdos proposed/agreed."
+      }
+    },
+    "/listings/{id}/status": {
+      "put": {
+        "summary": "Cambiar estado del aviso propio",
+        "operationId": "put_listing_status",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingWithSeller"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusInput"
+              }
+            }
+          }
+        },
+        "description": "Pausa o reactiva un aviso disponible o pausado, o lo marca como vendido. No aplica con acuerdos proposed o agreed, ni a avisos reservados o retirados."
       }
     },
     "/me/listings": {
@@ -2481,6 +2706,59 @@
           }
         ],
         "description": "Idempotente aunque el favorito o el aviso no exista."
+      }
+    },
+    "/me/history": {
+      "get": {
+        "summary": "Historial de acuerdos completados",
+        "operationId": "get_me_history",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          }
+        },
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "buying",
+                "selling"
+              ],
+              "default": "buying"
+            },
+            "description": "Compras (buying) o ventas (selling)."
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "description": "Acuerdos completados del estudiante, del más reciente al más antiguo."
       }
     },
     "/me/profile": {
@@ -2679,6 +2957,42 @@
           }
         ],
         "description": "Solo participantes. Devuelve hasta los últimos 200 mensajes en orden cronológico y un acuerdo o null."
+      }
+    },
+    "/conversations/{id}/read": {
+      "post": {
+        "summary": "Marcar conversación como leída",
+        "operationId": "post_conversation_read",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "description": "Guarda el momento de lectura del estudiante. Los mensajes anteriores dejan de contarse como no leídos."
       }
     },
     "/conversations/{id}/messages": {
