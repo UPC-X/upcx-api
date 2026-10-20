@@ -16,7 +16,8 @@ interface OtpMailer {
     }
 
     static String text(String code) {
-        return "Tu código UPC-X es: " + code + "\nVence en 10 minutos. No lo compartas.";
+        return "Tu código UPC-X es: " + code + "\nVence en 10 minutos. No lo compartas."
+            + "\nSi no lo pediste, ignora este correo: sin este código nadie puede usar tu cuenta.";
     }
 
     static ResponseStatusException unavailable() {

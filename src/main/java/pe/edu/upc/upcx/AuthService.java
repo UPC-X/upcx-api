@@ -23,7 +23,10 @@ class AuthService {
     private final String dummyHash = passwords.encode("invalid-account-timing-pad");
     record Student(UUID id, String email, String name, String passwordHash, boolean verified,
         String campus, String career, String cycle, String language, String paymentPhone) {}
-    record Challenge(UUID id, UUID studentId, String secretHash, Instant expiresAt, int attempts, boolean used) {}
+    record Challenge(UUID id, UUID studentId, String secretHash, Instant expiresAt, int attempts, boolean used,
+        String pendingName, String pendingPasswordHash) {}
+    // What a sign-up typed; it reaches the account only when its own challenge is completed.
+    record Pending(String pendingName, String pendingPasswordHash) {}
     AuthService(JdbcClient db, OtpMailer mail) {
         this.db = db; this.mail = mail;
     }
@@ -51,21 +54,38 @@ class AuthService {
         var normalized = email(address);
         // Lock also covers concurrent first registration for the same email.
         db.sql("SELECT pg_advisory_xact_lock(hashtext(?))").param(normalized).query().singleRow();
-        if (find(normalized).isPresent()) throw conflict("Cuenta registrada. Inicia sesión o solicita recuperar el acceso.");
+        var existing = findLocked(normalized);
+        if (existing.isPresent() && existing.get().verified()) throw conflict("Cuenta registrada. Inicia sesión o solicita recuperar el acceso.");
+        // Nobody owns an unverified account yet, so the mailbox owner can always register it again.
+        var pending = new Pending(name.strip(), passwords.encode(password));
+        if (existing.isPresent()) {
+            throttle(existing.get().id());
+            return send(existing.get().id(), normalized, "verify", pending);
+        }
         var id = UUID.randomUUID();
-        db.sql("INSERT INTO students(id,email,name,password_hash) VALUES (?,?,?,?)")
-            .params(id, normalized, name.strip(), passwords.encode(password)).update();
-        return send(id, normalized, "verify");
+        db.sql("INSERT INTO students(id,email,name) VALUES (?,?,?)").params(id, normalized, provisionalName(normalized)).update();
+        return send(id, normalized, "verify", pending);
     }
     @Transactional
     UUID request(String address, String purpose) {
+        return request(address, purpose, null);
+    }
+    @Transactional
+    UUID request(String address, String purpose, UUID previous) {
         var normalized = email(address);
         var student = findLocked(normalized);
         if (student.isEmpty() || (purpose.equals("verify") && student.get().verified())) return UUID.randomUUID();
+        throttle(student.get().id());
+        // Only the client that holds the sign-up challenge can carry its name and password to a new code.
+        var pending = previous == null || !purpose.equals("verify") ? null
+            : db.sql("SELECT pending_name, pending_password_hash FROM challenges WHERE id = ? AND student_id = ? AND purpose = 'verify' AND pending_password_hash IS NOT NULL")
+                .params(previous, student.get().id()).query(Pending.class).optional().orElse(null);
+        return send(student.get().id(), normalized, purpose, pending);
+    }
+    void throttle(UUID student) {
         var recent = db.sql("SELECT count(*) FROM challenges WHERE student_id = ? AND created_at > now() - interval '1 minute'")
-            .param(student.get().id()).query(Integer.class).single();
+            .param(student).query(Integer.class).single();
         if (recent > 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Espera un minuto antes de solicitar otro código.");
-        return send(student.get().id(), normalized, purpose);
     }
     @Transactional
     UUID requestLoginCode(String address) {
@@ -78,9 +98,7 @@ class AuthService {
             db.sql("INSERT INTO students(id,email,name) VALUES (?,?,?)").params(id, normalized, provisionalName(normalized)).update();
             return send(id, normalized, "login");
         }
-        var recent = db.sql("SELECT count(*) FROM challenges WHERE student_id = ? AND created_at > now() - interval '1 minute'")
-            .param(student.get().id()).query(Integer.class).single();
-        if (recent > 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Espera un minuto antes de solicitar otro código.");
+        throttle(student.get().id());
         return send(student.get().id(), normalized, "login");
     }
     static String provisionalName(String email) {
@@ -88,13 +106,17 @@ class AuthService {
         return local.length() > 80 ? local.substring(0, 80) : local;
     }
     UUID send(UUID student, String email, String purpose) {
+        return send(student, email, purpose, null);
+    }
+    UUID send(UUID student, String email, String purpose, Pending pending) {
         // All account operations lock the student before touching any challenge.
         db.sql("SELECT id FROM students WHERE id = ? FOR UPDATE").param(student).query().singleRow();
         var id = UUID.randomUUID();
         var code = String.format("%06d", random.nextInt(1_000_000));
         db.sql("UPDATE challenges SET used = true WHERE student_id = ? AND purpose = ?").params(student, purpose).update();
-        db.sql("INSERT INTO challenges(id,student_id,purpose,secret_hash,expires_at) VALUES (?,?,?,?,now() + interval '10 minutes')")
-            .params(id, student, purpose, passwords.encode(code)).update();
+        db.sql("INSERT INTO challenges(id,student_id,purpose,secret_hash,expires_at,pending_name,pending_password_hash) VALUES (?,?,?,?,now() + interval '10 minutes',?,?)")
+            .params(id, student, purpose, passwords.encode(code),
+                pending == null ? null : pending.pendingName(), pending == null ? null : pending.pendingPasswordHash()).update();
         mail.send(id, email, purpose, code);
         return id;
     }
@@ -111,11 +133,30 @@ class AuthService {
         db.sql("UPDATE challenges SET attempts = attempts + 1 WHERE id = ?").param(id).update();
         if (!passwords.matches(code, c.secretHash())) throw bad("Código inválido o vencido.");
         db.sql("UPDATE challenges SET used = true WHERE id = ?").param(id).update();
+        var verified = db.sql("SELECT verified FROM students WHERE id = ?").param(c.studentId()).query(Boolean.class).single();
         if (purpose.equals("reset")) {
             db.sql("UPDATE students SET password_hash = ? WHERE id = ?").params(passwords.encode(newPassword), c.studentId()).update();
             db.sql("DELETE FROM sessions WHERE student_id = ?").param(c.studentId()).update();
-        } else db.sql("UPDATE students SET verified = true WHERE id = ?").param(c.studentId()).update();
+        }
+        if (!verified) claim(c, purpose);
         return c.studentId();
+    }
+    // First proof of the mailbox. Whatever an unverified sign-up typed survives only if this is its
+    // own challenge; otherwise someone else may have typed it, so the owner starts clean.
+    void claim(Challenge c, String purpose) {
+        var provisional = "left(split_part(email, '@', 1), 80)";
+        if (purpose.equals("verify") && c.pendingPasswordHash() != null)
+            db.sql("UPDATE students SET verified = true, name = ?, password_hash = ? WHERE id = ?")
+                .params(c.pendingName(), c.pendingPasswordHash(), c.studentId()).update();
+        else if (purpose.equals("reset"))
+            db.sql("UPDATE students SET verified = true, name = " + provisional + " WHERE id = ?").param(c.studentId()).update();
+        else
+            db.sql("UPDATE students SET verified = true, name = " + provisional + ", password_hash = NULL WHERE id = ?").param(c.studentId()).update();
+        // Codes requested by anyone before the owner proved the mailbox stop working.
+        db.sql("UPDATE challenges SET used = true WHERE student_id = ? AND NOT used").param(c.studentId()).update();
+    }
+    boolean hasPassword(UUID student) {
+        return db.sql("SELECT password_hash IS NOT NULL FROM students WHERE id = ?").param(student).query(Boolean.class).single();
     }
     // Possessing the emailed code proves ownership; verification and the session commit together.
     @Transactional(noRollbackFor = ResponseStatusException.class)

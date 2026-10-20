@@ -163,7 +163,8 @@ class AuthConcurrencyIntegrationTests {
                     purpose.equals("reset") ? NEW_PASSWORD : null);
             })));
             waitForBlockedConnection(application);
-            return auth.request(account.email(), purpose);
+            // The registrant resends with its own challenge, so the sign-up password carries over.
+            return auth.request(account.email(), purpose, oldChallenge);
         });
 
         assertThatThrownBy(() -> verification.getFirst().get(15, TimeUnit.SECONDS))
