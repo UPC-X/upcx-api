@@ -8,8 +8,9 @@ import pe.edu.upc.upcx.marketplace.domain.model.valueobjects.ListingStatus;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 
 /**
- * Something a student offers. The seller edits it while nobody holds it; a deal reserves it and completing
- * that deal sells it. Every change happens with the listing row locked, before any deal of it is locked.
+ * Something a student offers. The seller edits it while nobody holds it. A single item is reserved by the deal both
+ * participants accept and sold when that deal is completed; a continuous offer stays available through every deal.
+ * Every change happens with the listing row locked, before any deal of it is locked.
  */
 public class Listing {
     private final UUID id;
@@ -47,10 +48,11 @@ public class Listing {
     /** Withdrawn listings leave every list but keep their conversations and deals. */
     public void withdraw() { status = ListingStatus.WITHDRAWN; }
 
-    /** Sellers switch between available, paused and sold. Returns whether anything changed. */
+    /** Sellers switch between available, paused and sold; a continuous offer is never sold. Returns whether anything changed. */
     public boolean changeStatus(ListingStatus target) {
         if (target == status) return false;
         ensureNotWithdrawn();
+        if (target == ListingStatus.SOLD && details.continuous()) throw DomainException.conflict("listing.continuous_not_sold");
         var allowed = switch (target) {
             case PAUSED -> status == ListingStatus.AVAILABLE;
             case AVAILABLE -> status == ListingStatus.PAUSED;
@@ -70,11 +72,16 @@ public class Listing {
 
     public boolean isReservedFor(UUID dealId) { return status == ListingStatus.RESERVED && dealId.equals(reservedDealId); }
 
-    /** Both participants accepted the deal; competing deals on this listing can no longer be accepted. */
-    public void reserveFor(UUID dealId) {
+    /**
+     * Both participants accepted the deal. A single item is reserved for it, so competing deals can no longer be
+     * accepted; a continuous offer stays available. Returns whether the listing changed.
+     */
+    public boolean reserveFor(UUID dealId) {
+        if (details.continuous()) return false;
         if (status != ListingStatus.AVAILABLE) throw DomainException.conflict("deal.reserved_elsewhere");
         status = ListingStatus.RESERVED;
         reservedDealId = dealId;
+        return true;
     }
 
     /** Gives the listing back when its deal is revised or cancelled. Returns whether this deal held it. */
@@ -88,10 +95,15 @@ public class Listing {
     /** Whether this deal is the one the listing names as holding it, reserved or already sold through it. */
     public boolean isHeldBy(UUID dealId) { return dealId.equals(reservedDealId); }
 
-    /** Both participants confirmed the delivery. The listing keeps the deal that sold it. */
-    public void sellThrough(UUID dealId) {
+    /**
+     * Both participants confirmed the delivery. A single item is sold and keeps the deal that sold it; a continuous
+     * offer stays available. Returns whether the listing changed.
+     */
+    public boolean sellThrough(UUID dealId) {
+        if (details.continuous()) return false;
         if (!isHeldBy(dealId)) throw DomainException.forbidden("access.not_yours");
         status = ListingStatus.SOLD;
+        return true;
     }
 
     public UUID id() { return id; }

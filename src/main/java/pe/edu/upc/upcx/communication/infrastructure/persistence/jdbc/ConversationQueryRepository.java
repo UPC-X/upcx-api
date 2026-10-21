@@ -20,7 +20,7 @@ public class ConversationQueryRepository {
 
     /** The conversation with its listing and both names, as the top of the detail shows it. */
     public Map<String,Object> header(UUID id) {
-        return JdbcRows.single(db, "SELECT c.*,l.seller_id,l.title,l.campus,l.price,l.status AS listing_status,s.name AS seller_name,b.name AS buyer_name FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id WHERE c.id=?", id);
+        return JdbcRows.single(db, "SELECT c.*,l.seller_id,l.title,l.campus,l.price,l.status AS listing_status,l.continuous,s.name AS seller_name,b.name AS buyer_name FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id WHERE c.id=?", id);
     }
 
     /** The latest 200 messages, oldest first. */

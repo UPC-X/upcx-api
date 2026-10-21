@@ -1,8 +1,8 @@
 package pe.edu.upc.upcx.transactions.domain.model.valueobjects;
 
-/** Proposed and agreed deals are still open; completed and cancelled ones are history. */
+/** Proposed and agreed deals are still open; completed, cancelled and no-show ones are history. */
 public enum DealStatus {
-    PROPOSED("proposed"), AGREED("agreed"), COMPLETED("completed"), CANCELLED("cancelled");
+    PROPOSED("proposed"), AGREED("agreed"), COMPLETED("completed"), CANCELLED("cancelled"), NO_SHOW("no_show");
 
     private final String value;
 

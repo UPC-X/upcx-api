@@ -3,27 +3,50 @@ package pe.edu.upc.upcx.transactions.infrastructure.persistence.jdbc;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 import pe.edu.upc.upcx.transactions.domain.model.aggregates.Deal;
+import pe.edu.upc.upcx.transactions.domain.model.events.DealEvent;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealStatus;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealTerms;
 
+/** Deals as aggregates, with the record of their steps. Times come from the clock after the listing lock, so they keep the order of the steps. */
 @Repository
 public class DealRepository {
     private final JdbcClient db;
 
     public DealRepository(JdbcClient db) { this.db = db; }
 
-    public boolean existsFor(UUID conversationId) {
-        return db.sql("SELECT count(*) FROM deals WHERE conversation_id=?").param(conversationId).query(Integer.class).single() > 0;
+    public boolean hasActive(UUID conversationId) {
+        return db.sql("SELECT count(*) FROM deals WHERE conversation_id=? AND status IN ('proposed','agreed')").param(conversationId)
+            .query(Integer.class).single() > 0;
     }
 
-    /** Lock the listing first: deals are always locked after the listing they reserve. */
-    public Optional<Deal> findByConversationForUpdate(UUID conversationId) {
-        return db.sql("SELECT * FROM deals WHERE conversation_id=? FOR UPDATE").param(conversationId).query(DealRepository::deal).optional();
+    /** Coordinations of the conversation that fell through: cancelled or closed by a no-show. */
+    public int countUnsuccessful(UUID conversationId) {
+        return db.sql("SELECT count(*) FROM deals WHERE conversation_id=? AND status IN ('cancelled','no_show')").param(conversationId)
+            .query(Integer.class).single();
+    }
+
+    /**
+     * The deal a request names, locked; lock the listing first, since deals are always locked after the listing they
+     * reserve. A request that names none acts on the conversation's only deal, so an older client never acts on a deal
+     * it does not show. Empty when the conversation has no such deal.
+     */
+    public Optional<Deal> findNamedForUpdate(UUID conversationId, UUID dealId) {
+        var id = dealId;
+        if (id == null) {
+            var ids = db.sql("SELECT id FROM deals WHERE conversation_id=? LIMIT 2").param(conversationId).query(UUID.class).list();
+            if (ids.size() > 1) throw DomainException.conflict("deal.id_required");
+            if (ids.isEmpty()) return Optional.empty();
+            id = ids.get(0);
+        }
+        return db.sql("SELECT * FROM deals WHERE id=? AND conversation_id=? FOR UPDATE").params(id, conversationId)
+            .query(DealRepository::deal).optional();
     }
 
     public int countActiveForListing(UUID listingId) {
@@ -33,24 +56,38 @@ public class DealRepository {
 
     public void insert(Deal deal) {
         var t = deal.terms();
-        db.sql("INSERT INTO deals(id,conversation_id,price,campus,meeting_point,meeting_at,buyer_accepted,seller_accepted,proposer_id) VALUES (?,?,?,?,?,?,?,?,?)")
+        db.sql("INSERT INTO deals(id,conversation_id,price,campus,meeting_point,meeting_at,buyer_accepted,seller_accepted,proposer_id,revision) VALUES (?,?,?,?,?,?,?,?,?,?)")
             .params(deal.id(), deal.conversationId(), t.price(), t.campus(), t.meetingPoint(), t.meetingAt(), deal.buyerAccepted(), deal.sellerAccepted(),
-                deal.proposerId()).update();
+                deal.proposerId(), deal.revision()).update();
+        append(deal.takeEvents());
     }
 
-    // The proposer is kept as it was: revising the terms does not change who first proposed the meeting.
+    /**
+     * A deal changes only through steps, so a deal without new steps is left as it is. The proposer is kept as it was:
+     * revising the terms does not change who first proposed the meeting.
+     */
     public void save(Deal deal) {
+        var steps = deal.takeEvents();
+        if (steps.isEmpty()) return;
         var t = deal.terms();
-        db.sql("UPDATE deals SET price=?,campus=?,meeting_point=?,meeting_at=?,status=?,buyer_accepted=?,seller_accepted=?,buyer_confirmed=?,seller_confirmed=? WHERE id=?")
-            .params(t.price(), t.campus(), t.meetingPoint(), t.meetingAt(), deal.status().value(), deal.buyerAccepted(), deal.sellerAccepted(),
+        db.sql("UPDATE deals SET price=?,campus=?,meeting_point=?,meeting_at=?,revision=?,status=?,buyer_accepted=?,seller_accepted=?,buyer_confirmed=?,seller_confirmed=?,updated_at=clock_timestamp() WHERE id=?")
+            .params(t.price(), t.campus(), t.meetingPoint(), t.meetingAt(), deal.revision(), deal.status().value(), deal.buyerAccepted(), deal.sellerAccepted(),
                 deal.buyerConfirmed(), deal.sellerConfirmed(), deal.id()).update();
+        append(steps);
+    }
+
+    private void append(List<DealEvent> steps) {
+        for (var step : steps) {
+            db.sql("INSERT INTO deal_events(id,deal_id,actor_id,type,reason) VALUES (?,?,?,?,?)")
+                .params(step.id(), step.dealId(), step.actorId(), step.type().value(), step.reason()).update();
+        }
     }
 
     private static Deal deal(ResultSet rs, int row) throws SQLException {
         var terms = new DealTerms(rs.getBigDecimal("price"), rs.getString("campus"), rs.getString("meeting_point"),
             rs.getObject("meeting_at", OffsetDateTime.class));
         return new Deal(rs.getObject("id", UUID.class), rs.getObject("conversation_id", UUID.class), rs.getObject("proposer_id", UUID.class), terms,
-            DealStatus.of(rs.getString("status")), rs.getBoolean("buyer_accepted"), rs.getBoolean("seller_accepted"),
+            rs.getInt("revision"), DealStatus.of(rs.getString("status")), rs.getBoolean("buyer_accepted"), rs.getBoolean("seller_accepted"),
             rs.getBoolean("buyer_confirmed"), rs.getBoolean("seller_confirmed"));
     }
 }

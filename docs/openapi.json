@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.3.2",
-    "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de negocio usan {message}; los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
+    "version": "0.4.0",
+    "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de la API usan {message, code}: message es el texto para mostrar y code, su clave estable, que no cambia con el idioma. Los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
   },
   "servers": [
     {
@@ -231,7 +231,7 @@
           "continuous": {
             "type": "boolean",
             "default": false,
-            "description": "Oferta continua (servicios y tutorías)."
+            "description": "Oferta continua, como comida, servicios o tutorías: sigue disponible en cada acuerdo, sin reservarse ni venderse."
           }
         }
       },
@@ -355,7 +355,7 @@
         "properties": {
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -382,8 +382,7 @@
       "Review": {
         "type": "object",
         "required": [
-          "rating",
-          "comment"
+          "rating"
         ],
         "properties": {
           "rating": {
@@ -393,8 +392,13 @@
           },
           "comment": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
+            "maxLength": 1000,
+            "description": "Opcional; un comentario en blanco se guarda como null."
+          },
+          "dealId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Acuerdo completado que se reseña, también uno anterior de la conversación. Sin él, solo procede si la conversación tiene un único acuerdo."
           }
         }
       },
@@ -413,11 +417,17 @@
       "Error": {
         "type": "object",
         "required": [
-          "message"
+          "message",
+          "code"
         ],
         "properties": {
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "Texto para mostrar al estudiante."
+          },
+          "code": {
+            "type": "string",
+            "description": "Clave estable del error, por ejemplo deal.terms_changed. Los clientes deciden con ella, no con el texto."
           }
         },
         "description": "Errores de negocio o proveedor manejados por la API. Los rechazos de CORS y de la capa HTTP pueden tener un cuerpo distinto."
@@ -1019,7 +1029,13 @@
           "seller_accepted",
           "buyer_confirmed",
           "seller_confirmed",
-          "status"
+          "status",
+          "revision",
+          "created_at",
+          "updated_at",
+          "holds_reservation",
+          "events",
+          "reviews"
         ],
         "properties": {
           "id": {
@@ -1032,7 +1048,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -1071,14 +1087,48 @@
               "proposed",
               "agreed",
               "completed",
-              "cancelled"
-            ]
+              "cancelled",
+              "no_show"
+            ],
+            "description": "cancelled y no_show cierran el acuerdo sin entrega: queda en deal_history y la conversación admite otra propuesta."
           },
           "proposer_id": {
             "type": "string",
             "format": "uuid",
             "nullable": true,
             "description": "Autor de la propuesta original. Se conserva al reprogramar. Nulo para acuerdos históricos cuya autoría no quedó registrada."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sube con cada reprogramación."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último paso sobre el acuerdo."
+          },
+          "holds_reservation": {
+            "type": "boolean",
+            "description": "true si este acuerdo tiene reservado el aviso. Una oferta continua nunca se reserva."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealEvent"
+            },
+            "description": "Pasos del acuerdo en orden cronológico."
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewRecord"
+            },
+            "description": "Reseñas de este acuerdo."
           }
         }
       },
@@ -1095,7 +1145,13 @@
           "seller_accepted",
           "buyer_confirmed",
           "seller_confirmed",
-          "status"
+          "status",
+          "revision",
+          "created_at",
+          "updated_at",
+          "holds_reservation",
+          "events",
+          "reviews"
         ],
         "properties": {
           "id": {
@@ -1108,7 +1164,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -1147,18 +1203,52 @@
               "proposed",
               "agreed",
               "completed",
-              "cancelled"
-            ]
+              "cancelled",
+              "no_show"
+            ],
+            "description": "cancelled y no_show cierran el acuerdo sin entrega: queda en deal_history y la conversación admite otra propuesta."
           },
           "proposer_id": {
             "type": "string",
             "format": "uuid",
             "nullable": true,
             "description": "Autor de la propuesta original. Se conserva al reprogramar. Nulo para acuerdos históricos cuya autoría no quedó registrada."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Sube con cada reprogramación."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Último paso sobre el acuerdo."
+          },
+          "holds_reservation": {
+            "type": "boolean",
+            "description": "true si este acuerdo tiene reservado el aviso. Una oferta continua nunca se reserva."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealEvent"
+            },
+            "description": "Pasos del acuerdo en orden cronológico."
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewRecord"
+            },
+            "description": "Reseñas de este acuerdo."
           }
         },
         "nullable": true,
-        "description": "null cuando la conversación todavía no tiene acuerdo. Se permite un único acuerdo por conversación, incluso si se cancela."
+        "description": "El acuerdo más reciente de la conversación, o null si todavía no tiene. Los anteriores están en deal_history."
       },
       "ReviewRecord": {
         "type": "object",
@@ -1190,7 +1280,9 @@
           },
           "comment": {
             "type": "string",
-            "maxLength": 1000
+            "maxLength": 1000,
+            "nullable": true,
+            "description": "null si la reseña es solo de estrellas."
           },
           "created_at": {
             "type": "string",
@@ -1224,7 +1316,9 @@
           },
           "comment": {
             "type": "string",
-            "maxLength": 1000
+            "maxLength": 1000,
+            "nullable": true,
+            "description": "null si la reseña es solo de estrellas."
           },
           "created_at": {
             "type": "string",
@@ -1246,6 +1340,7 @@
           "rating",
           "review_count",
           "sales_count",
+          "no_show_declarations",
           "reviews",
           "rating_breakdown"
         ],
@@ -1274,22 +1369,29 @@
             "type": "number",
             "minimum": 0,
             "maximum": 5,
-            "description": "Promedio de reseñas recibidas; 0 si no hay reseñas."
+            "description": "Promedio de la reseña más reciente de cada autor; 0 si no hay reseñas."
           },
           "review_count": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Autores distintos que reseñaron al estudiante."
           },
           "sales_count": {
             "type": "integer",
             "minimum": 0,
             "description": "Acuerdos completados en los que el estudiante fue vendedor."
           },
+          "no_show_declarations": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Acuerdos que la contraparte cerró declarando que el estudiante no llegó al encuentro. Es una declaración, no una sanción."
+          },
           "reviews": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PublicReview"
-            }
+            },
+            "description": "La reseña más reciente de cada autor, de la más nueva a la más antigua."
           },
           "rating_breakdown": {
             "type": "object",
@@ -1300,7 +1402,7 @@
               "4",
               "5"
             ],
-            "description": "Reseñas recibidas por estrellas; claves \"1\" a \"5\".",
+            "description": "Reseñas recibidas por estrellas, la más reciente de cada autor; claves \"1\" a \"5\".",
             "properties": {
               "1": {
                 "type": "integer",
@@ -1339,10 +1441,12 @@
           "campus",
           "price",
           "listing_status",
+          "continuous",
           "seller_name",
           "buyer_name",
           "messages",
           "deal",
+          "deal_history",
           "reviews"
         ],
         "properties": {
@@ -1384,7 +1488,7 @@
           },
           "price": {
             "type": "number",
-            "minimum": 0.01,
+            "minimum": 0,
             "maximum": 99999999.99,
             "multipleOf": 0.01
           },
@@ -1397,6 +1501,10 @@
               "sold",
               "withdrawn"
             ]
+          },
+          "continuous": {
+            "type": "boolean",
+            "description": "Oferta continua: sus acuerdos no reservan ni venden el aviso, y el mismo comprador puede coordinar otra compra después de completar la anterior."
           },
           "seller_name": {
             "type": "string"
@@ -1413,11 +1521,19 @@
           "deal": {
             "$ref": "#/components/schemas/NullableDealRecord"
           },
+          "deal_history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealRecord"
+            },
+            "description": "Todos los acuerdos de la conversación, del más reciente al más antiguo; el primero es deal."
+          },
           "reviews": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReviewRecord"
-            }
+            },
+            "description": "Reseñas del acuerdo actual (deal); las de acuerdos anteriores están en deal_history."
           }
         }
       },
@@ -1447,7 +1563,16 @@
           "author_id",
           "image_id",
           "image_url",
-          "created_at"
+          "created_at",
+          "method",
+          "amount",
+          "reference",
+          "status",
+          "reviewed_by",
+          "reviewed_at",
+          "note",
+          "replaces_id",
+          "replaced_by"
         ],
         "properties": {
           "id": {
@@ -1477,9 +1602,72 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "yape",
+              "plin",
+              "other",
+              null
+            ],
+            "nullable": true,
+            "description": "Medio declarado por quien pagó."
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01,
+            "nullable": true,
+            "description": "Importe declarado en soles."
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,4}$",
+            "nullable": true,
+            "description": "Últimos caracteres del número de operación."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "received",
+              "disputed"
+            ],
+            "description": "sent hasta que la contraparte responde; received o disputed según lo que ella declara."
+          },
+          "reviewed_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Contraparte que respondió."
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true,
+            "description": "Motivo de la discrepancia, si se indicó."
+          },
+          "replaces_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Comprobante que este corrige."
+          },
+          "replaced_by": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Corrección que reemplaza a este comprobante."
           }
         },
-        "description": "Archivo opcional aportado por un participante. No acredita, verifica ni procesa pagos."
+        "description": "Archivo opcional aportado por un participante, con lo que declara sobre la transferencia y la respuesta de la contraparte. No acredita, verifica ni procesa pagos."
       },
       "OpenApiDocument": {
         "type": "object",
@@ -1583,7 +1771,7 @@
               "paused",
               "sold"
             ],
-            "description": "Disponible, pausado o vendido. Pausar y reactivar no aplica a avisos reservados, vendidos o retirados."
+            "description": "Disponible, pausado o vendido. Pausar y reactivar no aplica a avisos reservados, vendidos o retirados. Una oferta continua no admite sold."
           }
         }
       },
@@ -1642,6 +1830,120 @@
             "description": "true si el estudiante ya dejó su reseña de esta entrega."
           }
         }
+      },
+      "DealStep": {
+        "type": "object",
+        "properties": {
+          "dealId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Acuerdo que muestra la pantalla. Sin él, el paso solo procede si la conversación tiene un único acuerdo; con varios responde 409 deal.id_required."
+          }
+        },
+        "description": "Acuerdo sobre el que actúa un paso."
+      },
+      "DealRevision": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Deal"
+          },
+          {
+            "$ref": "#/components/schemas/DealStep"
+          }
+        ],
+        "description": "Nuevas condiciones del acuerdo que se reprograma."
+      },
+      "DealAcceptance": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DealStep"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Revisión de las condiciones que muestra la pantalla. Si el acuerdo se reprogramó después, responde 409 deal.terms_changed."
+              }
+            }
+          }
+        ]
+      },
+      "DealCancellation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DealStep"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "Motivo opcional, visible para la contraparte en los pasos del acuerdo."
+              }
+            }
+          }
+        ]
+      },
+      "EvidenceDispute": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Qué no coincide, para quien envió el comprobante."
+          }
+        }
+      },
+      "DealEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "deal_id",
+          "actor_id",
+          "type",
+          "reason",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Participante que dio el paso."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "revised",
+              "accepted",
+              "confirmed",
+              "cancelled",
+              "no_show_reported"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "nullable": true,
+            "description": "Motivo de una cancelación, si se indicó."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "Un paso de un participante sobre el acuerdo. Los acuerdos anteriores a 0.4.0 registran solo los pasos posteriores."
       }
     },
     "parameters": {
@@ -1690,7 +1992,7 @@
     },
     "responses": {
       "Error400": {
-        "description": "Campos o estado de entrada inválidos; errores de negocio usan message.",
+        "description": "Campos o estado de entrada inválidos; los errores de negocio usan message y code.",
         "content": {
           "application/json": {
             "schema": {
@@ -1730,7 +2032,7 @@
         }
       },
       "Error413": {
-        "description": "Archivo o solicitud supera el tamaño permitido. Este rechazo puede ocurrir en la capa multipart antes del controlador y devolver un cuerpo HTTP distinto de {message}."
+        "description": "Archivo o solicitud supera el tamaño permitido. Este rechazo puede ocurrir en la capa multipart antes del controlador y devolver un cuerpo HTTP distinto de {message, code}."
       },
       "Error429": {
         "description": "Demasiados intentos; respetar el enfriamiento indicado.",
@@ -2577,7 +2879,7 @@
             }
           }
         },
-        "description": "Pausa o reactiva un aviso disponible o pausado, o lo marca como vendido. No aplica con acuerdos proposed o agreed, ni a avisos reservados o retirados."
+        "description": "Pausa o reactiva un aviso disponible o pausado, o lo marca como vendido. No aplica con acuerdos proposed o agreed, ni a avisos reservados o retirados. Una oferta continua no se marca como vendida (409 listing.continuous_not_sold)."
       }
     },
     "/me/listings": {
@@ -2778,7 +3080,7 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Acuerdos completados del estudiante, del más reciente al más antiguo."
+        "description": "Acuerdos completados del estudiante, del más reciente al más antiguo. Cada compra de una oferta continua aparece por separado."
       }
     },
     "/me/profile": {
@@ -2863,7 +3165,7 @@
             "$ref": "#/components/parameters/Offset"
           }
         ],
-        "description": "Visible para usuarios autenticados; no expone correo ni identificadores de acuerdos. limit y offset paginan reviews; rating y review_count consideran todas las reseñas recibidas."
+        "description": "Visible para usuarios autenticados; no expone correo ni identificadores de acuerdos. limit y offset paginan reviews; reviews, rating, review_count y rating_breakdown consideran la reseña más reciente de cada autor, para que las compras repetidas no inflen el promedio."
       }
     },
     "/listings/{id}/contact": {
@@ -2948,7 +3250,7 @@
     },
     "/conversations/{id}": {
       "get": {
-        "summary": "Consultar mensajes, acuerdo y reseñas",
+        "summary": "Consultar mensajes, acuerdos y reseñas",
         "operationId": "get_conversations_id",
         "responses": {
           "200": {
@@ -2976,7 +3278,7 @@
             "$ref": "#/components/parameters/Id"
           }
         ],
-        "description": "Solo participantes. Devuelve hasta los últimos 200 mensajes en orden cronológico y un acuerdo o null."
+        "description": "Solo participantes. Devuelve hasta los últimos 200 mensajes en orden cronológico, el acuerdo actual o null y el historial de acuerdos de la conversación."
       }
     },
     "/conversations/{id}/read": {
@@ -3112,7 +3414,7 @@
             }
           }
         },
-        "description": "Un único acuerdo por conversación, incluso después de cancelarlo. La propuesta acepta automáticamente por quien la crea. Conserva proposer_id como autor original, incluso si la contraparte modifica el encuentro."
+        "description": "A lo sumo un acuerdo abierto (proposed o agreed) por conversación (409 deal.exists). Tras una cancelación o una inasistencia, las partes pueden proponer otro en el mismo chat, hasta 3 no concretados por conversación (409 deal.attempts_exhausted). En una oferta continua, el mismo comprador puede coordinar otra compra después de completar la anterior; en un aviso de unidad única, completar lo vende. La propuesta queda aceptada por quien la crea y conserva proposer_id como autor original, incluso si la contraparte la reprograma. El precio puede ser 0."
       },
       "put": {
         "summary": "Reprogramar encuentro y solicitar nuevamente aceptación de la contraparte",
@@ -3157,12 +3459,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Deal"
+                "$ref": "#/components/schemas/DealRevision"
               }
             }
           }
         },
-        "description": "Solo los participantes pueden modificar un encuentro proposed o agreed antes de cualquier confirmación de entrega. Conserva el acuerdo y su autor original, acepta la revisión únicamente por quien edita y exige aceptación de la contraparte. Libera su propia reserva hasta la nueva aceptación bilateral. Rechaza acuerdos completed, cancelled o con una entrega ya confirmada, fechas pasadas, campus distinto y avisos reservados por otro acuerdo."
+        "description": "Solo los participantes pueden modificar un encuentro proposed o agreed antes de cualquier confirmación de entrega. Conserva el acuerdo y su autor original, sube revision, acepta la revisión únicamente por quien edita y exige aceptación de la contraparte. Libera su propia reserva hasta la nueva aceptación bilateral. Rechaza acuerdos completed, cancelled, no_show o con una entrega ya confirmada, fechas pasadas, campus distinto y avisos reservados por otro acuerdo."
       }
     },
     "/conversations/{id}/deal/accept": {
@@ -3203,7 +3505,19 @@
           {
             "$ref": "#/components/parameters/Client"
           }
-        ]
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Opcional. Sin cuerpo, el paso actúa sobre el único acuerdo de la conversación.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealAcceptance"
+              }
+            }
+          }
+        },
+        "description": "Cuando ambos aceptan, el acuerdo pasa a agreed y reserva el aviso de unidad única; una oferta continua no se reserva. Con revision, rechaza condiciones que cambiaron desde que la pantalla las mostró (409 deal.terms_changed). Quien ya aceptó la propuesta puede repetir la solicitud sin efecto."
       }
     },
     "/conversations/{id}/deal/confirm": {
@@ -3244,12 +3558,24 @@
           {
             "$ref": "#/components/parameters/Client"
           }
-        ]
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Opcional. Sin cuerpo, el paso actúa sobre el único acuerdo de la conversación.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealStep"
+              }
+            }
+          }
+        },
+        "description": "Confirma la entrega propia en un acuerdo agreed; cuando ambos confirman, pasa a completed y vende el aviso de unidad única. Una oferta continua sigue disponible."
       }
     },
     "/conversations/{id}/deal/cancel": {
       "post": {
-        "summary": "Cancelar acuerdo y liberar reserva cuando corresponde",
+        "summary": "Cancelar acuerdo con motivo opcional y liberar reserva cuando corresponde",
         "operationId": "post_conversations_id_deal_cancel",
         "responses": {
           "200": {
@@ -3285,12 +3611,77 @@
           {
             "$ref": "#/components/parameters/Client"
           }
-        ]
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Opcional. Sin cuerpo, el paso actúa sobre el único acuerdo de la conversación.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealCancellation"
+              }
+            }
+          }
+        },
+        "description": "Cualquier participante cancela un acuerdo proposed o agreed. Un acuerdo completed responde 409 deal.completed y uno cerrado por inasistencia, 409 deal.closed; repetir la cancelación no cambia nada. El acuerdo queda en deal_history y la conversación admite una nueva propuesta."
+      }
+    },
+    "/conversations/{id}/deal/no-show": {
+      "post": {
+        "summary": "Declarar que la contraparte no llegó al encuentro",
+        "operationId": "post_conversations_id_deal_no_show",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Opcional. Sin cuerpo, el paso actúa sobre el único acuerdo de la conversación.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealStep"
+              }
+            }
+          }
+        },
+        "description": "Un participante, en un acuerdo agreed sin confirmaciones de entrega (409 deal.no_show_after_delivery), desde 15 minutos después de meeting_at (409 deal.no_show_too_early). Cierra el acuerdo como no_show, libera la reserva y suma una declaración al perfil público de la contraparte. Es una declaración, no una sanción."
       }
     },
     "/conversations/{id}/reviews": {
       "post": {
-        "summary": "Reseñar después del cierre bilateral",
+        "summary": "Reseñar un acuerdo completado",
         "operationId": "post_conversations_id_reviews",
         "responses": {
           "200": {
@@ -3336,7 +3727,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Una reseña por participante y acuerdo completed; con dealId, también uno anterior de la conversación. El comentario es opcional. La reputación pública cuenta solo la reseña más reciente de cada autor."
       }
     },
     "/images": {
@@ -3451,7 +3843,7 @@
       "get": {
         "summary": "Consultar evidencia privada de una conversación",
         "operationId": "get_conversations_id_payment_evidences",
-        "description": "Solo participantes, también después del cierre o cancelación. Devuelve un array de metadatos de evidencias.",
+        "description": "Solo participantes, también después del cierre o cancelación. Devuelve los comprobantes de todos los acuerdos de la conversación, del más antiguo al más reciente; una corrección conserva el comprobante que reemplaza.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -3494,9 +3886,9 @@
         }
       },
       "post": {
-        "summary": "Adjuntar evidencia opcional al acuerdo reservado",
+        "summary": "Adjuntar comprobante opcional a un acuerdo aceptado",
         "operationId": "post_conversations_id_payment_evidences",
-        "description": "Solo participantes de un acuerdo agreed con reserva correspondiente. JPEG/PNG de hasta 5 MB y 20 megapíxeles; se recodifica sin metadatos. No cambia el acuerdo, la reserva ni las confirmaciones.",
+        "description": "Solo participantes de un acuerdo agreed; en un aviso de unidad única, el acuerdo debe conservar su reserva. JPEG/PNG de hasta 5 MB y 20 megapíxeles; se recodifica sin metadatos. method, amount y reference los declara quien sube el archivo y se validan antes de guardarlo. No cambia el acuerdo, la reserva ni las confirmaciones.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -3518,6 +3910,35 @@
                   "file": {
                     "type": "string",
                     "format": "binary"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "yape",
+                      "plin",
+                      "other"
+                    ],
+                    "description": "Medio usado, si quien paga lo declara."
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,8}([.][0-9]{1,2})?$",
+                    "description": "Importe en soles mayor que 0, con punto y hasta dos decimales."
+                  },
+                  "reference": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{1,4}$",
+                    "description": "Hasta 4 últimos caracteres del número de operación."
+                  },
+                  "dealId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Acuerdo al que corresponde el pago. Sin él, solo procede si la conversación tiene un único acuerdo."
+                  },
+                  "replacesId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Comprobante propio que esta carga corrige, del mismo acuerdo. No procede si ya fue corregido o declarado recibido."
                   }
                 }
               }
@@ -3621,6 +4042,122 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/payment-evidences/{id}/received": {
+      "post": {
+        "summary": "Declarar recibido el pago del comprobante",
+        "operationId": "post_payment_evidences_id_received",
+        "description": "Solo la contraparte de quien lo subió, una vez, mientras está sent y no fue corregido. Es una declaración del estudiante: UPC-X no verifica pagos.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentEvidence"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "La evidencia privada no se almacena en caché."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        }
+      }
+    },
+    "/payment-evidences/{id}/disputed": {
+      "post": {
+        "summary": "Señalar una discrepancia en el comprobante",
+        "operationId": "post_payment_evidences_id_disputed",
+        "description": "Solo la contraparte de quien lo subió, una vez, mientras está sent y no fue corregido. Quien pagó puede subir una corrección con replacesId.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceDispute"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentEvidence"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                },
+                "description": "La evidencia privada no se almacena en caché."
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
           }
         }
       }

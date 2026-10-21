@@ -73,7 +73,7 @@ class ListingTest {
         var listing = published();
         var deal = UUID.randomUUID();
         var other = UUID.randomUUID();
-        listing.reserveFor(deal);
+        assertThat(listing.reserveFor(deal)).isTrue();
         assertThat(listing.status()).isEqualTo(ListingStatus.RESERVED);
         assertRejected(() -> listing.reserveFor(other), DomainException.Kind.CONFLICT, "deal.reserved_elsewhere");
         assertThat(listing.releaseReservationOf(other)).isFalse();
@@ -85,9 +85,22 @@ class ListingTest {
         assertThat(listing.reservedDealId()).isNull();
 
         listing.reserveFor(deal);
-        listing.sellThrough(deal);
+        assertThat(listing.sellThrough(deal)).isTrue();
         assertThat(listing.status()).isEqualTo(ListingStatus.SOLD);
         assertThat(listing.isHeldBy(deal)).isTrue();
+    }
+
+    @Test
+    void aContinuousOfferStaysAvailableThroughEveryDeal() {
+        var details = ListingDetails.of("Tutoría de Cálculo", "Clases sintéticas", new BigDecimal("25.00"), "Monterrico", "Otros", null, "tutoring", true);
+        var listing = Listing.publish(SELLER, details, new ListingPhotos(List.of(UUID.randomUUID())));
+        var deal = UUID.randomUUID();
+        assertThat(listing.reserveFor(deal)).isFalse();
+        assertThat(listing.sellThrough(deal)).isFalse();
+        assertThat(listing.status()).isEqualTo(ListingStatus.AVAILABLE);
+        assertThat(listing.reservedDealId()).isNull();
+        assertRejected(() -> listing.changeStatus(ListingStatus.SOLD), DomainException.Kind.CONFLICT, "listing.continuous_not_sold");
+        assertThat(listing.changeStatus(ListingStatus.PAUSED)).isTrue();
     }
 
     @Test

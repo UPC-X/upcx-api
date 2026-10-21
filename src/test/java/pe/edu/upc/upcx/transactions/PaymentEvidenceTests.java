@@ -45,6 +45,7 @@ import pe.edu.upc.upcx.shared.interfaces.rest.Messages;
 import pe.edu.upc.upcx.testing.SyntheticImages;
 import pe.edu.upc.upcx.transactions.application.internal.PaymentEvidenceCommandService;
 import pe.edu.upc.upcx.transactions.application.internal.PaymentEvidenceQueryService;
+import pe.edu.upc.upcx.transactions.domain.model.valueobjects.PaymentDetails;
 import pe.edu.upc.upcx.transactions.infrastructure.persistence.jdbc.DealRepository;
 import pe.edu.upc.upcx.transactions.infrastructure.persistence.jdbc.PaymentEvidenceRepository;
 import pe.edu.upc.upcx.transactions.interfaces.rest.PaymentEvidenceController;
@@ -104,11 +105,11 @@ class PaymentEvidenceTests {
             new ListingDetails("Aviso sintético", "Descripción sintética", new BigDecimal("30.00"), "Monterrico", "Libros", "Usado", "product", false),
             List.of(UUID.randomUUID()), ListingStatus.AVAILABLE, null)));
         var deals = mock(DealRepository.class);
-        when(deals.findByConversationForUpdate(conversationId)).thenReturn(Optional.empty());
+        when(deals.findNamedForUpdate(conversationId, null)).thenReturn(Optional.empty());
         var media = mock(MediaContextFacade.class);
         var evidences = mock(PaymentEvidenceRepository.class);
         var evidence = new PaymentEvidenceCommandService(communication, new MarketplaceContextFacade(listings), media, deals, evidences);
-        var error = assertThrows(DomainException.class, () -> evidence.upload(user, conversationId,
+        var error = assertThrows(DomainException.class, () -> evidence.upload(user, conversationId, null, null, PaymentDetails.of("yape", "30.00", null),
             new MockMultipartFile("file", "receipt.png", "image/png", SyntheticImages.encoded("png"))));
         assertEquals(DomainException.Kind.CONFLICT, error.kind());
         verifyNoInteractions(media, evidences);

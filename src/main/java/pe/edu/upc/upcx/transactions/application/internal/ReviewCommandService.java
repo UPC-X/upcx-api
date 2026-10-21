@@ -19,10 +19,11 @@ public class ReviewCommandService {
         this.communication = communication; this.deals = deals; this.reviews = reviews;
     }
 
+    /** Each completed deal of the conversation is reviewed on its own, also after a later deal started. */
     @Transactional
-    public void review(UUID student, UUID conversationId, int rating, String comment) {
+    public void review(UUID student, UUID conversationId, UUID dealId, int rating, String comment) {
         communication.participants(student, conversationId);
-        var deal = deals.findByConversationForUpdate(conversationId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
+        var deal = deals.findNamedForUpdate(conversationId, dealId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
         deal.ensureReviewable();
         if (reviews.exists(deal.id(), student)) throw DomainException.conflict("review.duplicate");
         reviews.insert(Review.write(deal.id(), student, rating, comment));

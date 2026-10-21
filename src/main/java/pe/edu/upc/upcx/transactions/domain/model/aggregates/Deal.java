@@ -1,86 +1,126 @@
 package pe.edu.upc.upcx.transactions.domain.model.aggregates;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
+import pe.edu.upc.upcx.transactions.domain.model.events.DealEvent;
+import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealEventType;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealStatus;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealTerms;
+import pe.edu.upc.upcx.transactions.domain.model.valueobjects.Participant;
 
 /**
  * A meeting the buyer and the seller coordinate in their conversation. Both accept the terms to agree it, which
- * reserves the listing; both confirm the delivery to complete it, which sells the listing. Either may cancel it
- * until it is completed.
+ * reserves a single item; both confirm the delivery to complete it, which sells that item. Either may cancel it until
+ * it is completed, or report that the other did not come. Every change records the step that caused it, and a closed
+ * deal stays in the conversation as history.
  */
 public class Deal {
     private final UUID id;
     private final UUID conversationId;
     private final UUID proposerId;
     private DealTerms terms;
+    private int revision;
     private DealStatus status;
     private boolean buyerAccepted;
     private boolean sellerAccepted;
     private boolean buyerConfirmed;
     private boolean sellerConfirmed;
+    private final List<DealEvent> events = new ArrayList<>();
 
-    public Deal(UUID id, UUID conversationId, UUID proposerId, DealTerms terms, DealStatus status,
+    public Deal(UUID id, UUID conversationId, UUID proposerId, DealTerms terms, int revision, DealStatus status,
                 boolean buyerAccepted, boolean sellerAccepted, boolean buyerConfirmed, boolean sellerConfirmed) {
-        this.id = id; this.conversationId = conversationId; this.proposerId = proposerId; this.terms = terms; this.status = status;
+        this.id = id; this.conversationId = conversationId; this.proposerId = proposerId; this.terms = terms;
+        this.revision = revision; this.status = status;
         this.buyerAccepted = buyerAccepted; this.sellerAccepted = sellerAccepted;
         this.buyerConfirmed = buyerConfirmed; this.sellerConfirmed = sellerConfirmed;
     }
 
     /** Whoever proposes accepts their own terms; the counterpart still has to. */
-    public static Deal propose(UUID conversationId, UUID proposer, boolean byBuyer, DealTerms terms) {
-        return new Deal(UUID.randomUUID(), conversationId, proposer, terms, DealStatus.PROPOSED, byBuyer, !byBuyer, false, false);
+    public static Deal propose(UUID conversationId, Participant proposer, DealTerms terms) {
+        var deal = new Deal(UUID.randomUUID(), conversationId, proposer.id(), terms, 1, DealStatus.PROPOSED,
+            proposer.buyer(), !proposer.buyer(), false, false);
+        deal.record(proposer, DealEventType.PROPOSED, null);
+        return deal;
     }
 
     /** Terms change only while the deal is open and before anyone declares the delivery. */
     public void ensureRevisable() {
-        if (!status.isActive()) throw DomainException.conflict("deal.closed");
+        ensureOpen();
         if (buyerConfirmed || sellerConfirmed) throw DomainException.conflict("deal.delivery_declared");
     }
 
     /** New terms are accepted only by whoever wrote them, so the counterpart must accept them again. */
-    public void revise(DealTerms terms, boolean byBuyer) {
+    public void revise(DealTerms terms, Participant by) {
         ensureRevisable();
         this.terms = terms;
+        revision++;
         status = DealStatus.PROPOSED;
-        buyerAccepted = byBuyer;
-        sellerAccepted = !byBuyer;
-        buyerConfirmed = false;
-        sellerConfirmed = false;
+        buyerAccepted = by.buyer();
+        sellerAccepted = !by.buyer();
+        record(by, DealEventType.REVISED, null);
     }
 
-    public void cancel() {
-        if (status == DealStatus.COMPLETED) throw DomainException.conflict("deal.completed");
+    /** Cancelling again changes nothing. A blank reason counts as none. Returns whether this call cancelled the deal. */
+    public boolean cancel(Participant by, String reason) {
+        if (status == DealStatus.CANCELLED) return false;
+        ensureOpen();
         status = DealStatus.CANCELLED;
+        record(by, DealEventType.CANCELLED, reason == null || reason.isBlank() ? null : reason.strip());
+        return true;
     }
 
     public void ensureAwaitingAcceptance() {
+        ensureOpen();
         if (status != DealStatus.PROPOSED) throw DomainException.conflict("deal.not_awaiting_acceptance");
     }
 
+    /** A participant accepts the terms their screen shows: if the deal was revised since, they must read the new terms first. */
+    public void ensureRevision(Integer shown) {
+        if (shown != null && shown != revision) throw DomainException.conflict("deal.terms_changed");
+    }
+
     /** Records one participant's acceptance. Returns whether both have now accepted, which agrees the deal. */
-    public boolean accept(boolean byBuyer, Instant now) {
+    public boolean accept(Participant by, Instant now) {
         ensureAwaitingAcceptance();
         if (terms.meetingAt().toInstant().isBefore(now)) throw DomainException.conflict("deal.meeting_passed");
-        if (byBuyer) buyerAccepted = true; else sellerAccepted = true;
+        if (by.buyer() ? buyerAccepted : sellerAccepted) return false;
+        if (by.buyer()) buyerAccepted = true; else sellerAccepted = true;
+        record(by, DealEventType.ACCEPTED, null);
         if (!buyerAccepted || !sellerAccepted) return false;
         status = DealStatus.AGREED;
         return true;
     }
 
     public void ensureAgreed() {
+        ensureOpen();
         if (status != DealStatus.AGREED) throw DomainException.conflict("deal.not_agreed");
     }
 
     /** Records one participant's confirmation of the delivery. Returns whether both have now confirmed, which completes the deal. */
-    public boolean confirmDelivery(boolean byBuyer) {
+    public boolean confirmDelivery(Participant by) {
         ensureAgreed();
-        if (byBuyer) buyerConfirmed = true; else sellerConfirmed = true;
+        if (by.buyer() ? buyerConfirmed : sellerConfirmed) return false;
+        if (by.buyer()) buyerConfirmed = true; else sellerConfirmed = true;
+        record(by, DealEventType.CONFIRMED, null);
         if (!buyerConfirmed || !sellerConfirmed) return false;
         status = DealStatus.COMPLETED;
         return true;
+    }
+
+    /**
+     * A participant who waited at the meeting point declares that the other did not come. The declaration closes the
+     * deal once the waiting time after the meeting is over, and never after someone declared the delivery.
+     */
+    public void reportNoShow(Participant by, Instant now, Duration waitingTime) {
+        ensureAgreed();
+        if (buyerConfirmed || sellerConfirmed) throw DomainException.conflict("deal.no_show_after_delivery");
+        if (now.isBefore(terms.meetingAt().toInstant().plus(waitingTime))) throw DomainException.conflict("deal.no_show_too_early");
+        status = DealStatus.NO_SHOW;
+        record(by, DealEventType.NO_SHOW_REPORTED, null);
     }
 
     /** Reviews open once both participants confirmed the delivery. */
@@ -90,10 +130,28 @@ public class Deal {
 
     public boolean isAgreed() { return status == DealStatus.AGREED; }
 
+    /** The steps taken since the deal was loaded, oldest first. Taking them clears them, so each is stored once. */
+    public List<DealEvent> takeEvents() {
+        var taken = List.copyOf(events);
+        events.clear();
+        return taken;
+    }
+
+    // Completed, cancelled and no-show deals are history: nobody acts on them anymore.
+    private void ensureOpen() {
+        if (status == DealStatus.COMPLETED) throw DomainException.conflict("deal.completed");
+        if (!status.isActive()) throw DomainException.conflict("deal.closed");
+    }
+
+    private void record(Participant by, DealEventType type, String reason) {
+        events.add(DealEvent.of(id, by.id(), type, reason));
+    }
+
     public UUID id() { return id; }
     public UUID conversationId() { return conversationId; }
     public UUID proposerId() { return proposerId; }
     public DealTerms terms() { return terms; }
+    public int revision() { return revision; }
     public DealStatus status() { return status; }
     public boolean buyerAccepted() { return buyerAccepted; }
     public boolean sellerAccepted() { return sellerAccepted; }

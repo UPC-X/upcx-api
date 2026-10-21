@@ -1,0 +1,23 @@
+meta {
+  name: Payment evidence received
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/payment-evidences/{{evidenceId}}/received
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Solo la contraparte de quien subió el comprobante, una vez y mientras está `sent`.
+}

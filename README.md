@@ -25,9 +25,10 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
 - Mis publicaciones: `/api/me/listings`. `PUT /api/listings/{id}` edita; `DELETE` retira sin borrar historial. Solo el dueño modifica un aviso disponible sin acuerdos abiertos.
 - Favoritos: `GET /api/me/favorites`, `PUT` y `DELETE /api/me/favorites/{id}`; modificaciones idempotentes.
-- Perfil y reputación: `GET /api/students/{id}`, sin correo ni detalles privados de acuerdos.
-- Conversaciones, mensajes y acuerdos: `/api/conversations/*`. Bandeja por última actividad. `limit` (1–100) y `offset` permiten paginar catálogo, publicaciones propias, favoritos, bandeja y reseñas del perfil.
-- Comprobantes: `GET/POST /api/conversations/{id}/payment-evidences`; multipart `file` para cargar durante un acuerdo aceptado. Imagen: `/api/payment-evidences/{id}/image`, solo para participantes, incluso tras cierre o cancelación.
+- Perfil y reputación: `GET /api/students/{id}`, sin correo ni detalles privados de acuerdos. La reputación cuenta la reseña más reciente de cada autor, para que las compras repetidas no inflen el promedio; `no_show_declarations` suma las inasistencias que otros declararon.
+- Conversaciones, mensajes y acuerdos: `/api/conversations/*`. Bandeja por última actividad. `limit` (1–100) y `offset` permiten paginar catálogo, publicaciones propias, favoritos, bandeja y reseñas del perfil. El detalle trae el acuerdo actual (`deal`) y todos los de la conversación (`deal_history`), cada uno con sus pasos (`events`) y reseñas.
+- Pasos del acuerdo: `POST`/`PUT …/deal`, `…/deal/accept`, `/confirm`, `/cancel` (motivo opcional) y `/no-show`. Cada paso puede nombrar su acuerdo con `dealId`; sin él solo procede si la conversación tiene uno. Al aceptar, `revision` evita aceptar condiciones reprogramadas que la pantalla no mostraba. Reseñas por acuerdo (`dealId`), con comentario opcional.
+- Comprobantes: `GET/POST /api/conversations/{id}/payment-evidences`; multipart `file` más `method`, `amount`, `reference`, `dealId` y `replacesId` opcionales, durante un acuerdo aceptado. La contraparte responde una vez con `POST /api/payment-evidences/{id}/received` o `/disputed` (nota opcional); una corrección es un comprobante nuevo con `replacesId` y conserva el anterior. Imagen: `/api/payment-evidences/{id}/image`, solo para participantes, incluso tras cierre o cancelación.
 
 Web: cookie host-only `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api` y `credentials: include`. Móvil: bearer en almacenamiento seguro. Las mutaciones exigen `X-UPCX-Client: web` o `mobile`. CORS admite únicamente los orígenes exactos de `WEB_ORIGIN` (separados por comas; en local, `http://127.0.0.1:4200` y `http://localhost:4200`).
 
@@ -35,7 +36,7 @@ Solo correos del dominio exacto `@upc.edu.pe`. Contraseñas y OTP usan BCrypt. C
 
 Fotos JPEG/PNG hasta 5 MB y 20 megapíxeles, recodificadas sin metadatos. Fotos de producto públicas; comprobantes privados que no pueden publicarse como fotos de producto. Un comprobante no certifica el pago.
 
-Reserva exclusiva y cierre bilateral transaccionales. Una sola confirmación no completa la entrega ni habilita reseñas. Un acuerdo por conversación, incluso tras cancelarse. Mensajería por polling.
+Reserva exclusiva y cierre bilateral transaccionales. Una sola confirmación no completa la entrega ni habilita reseñas. A lo sumo un acuerdo abierto por conversación: tras una cancelación o una inasistencia se puede proponer otro en el mismo chat, hasta tres no concretados (`upcx.deals.max-unsuccessful`). La inasistencia se declara desde 15 minutos después del encuentro (`upcx.deals.no-show-wait`), sin confirmaciones de entrega, y libera la reserva. Una oferta continua nunca se reserva ni se vende: el mismo comprador puede coordinar otra compra tras completar la anterior. Mensajería por polling.
 
 ## Arquitectura
 
@@ -50,9 +51,9 @@ Monolito modular con los contextos del informe. Cada paquete `pe.edu.upc.upcx.<c
 | `communication` | Conversaciones y mensajes | `POST /api/listings/{id}/contact`, `/api/conversations` y sus mensajes |
 | `transactions` | Acuerdos y reputación | `…/deal`, `…/reviews`, `…/payment-evidences`, `/api/students/{id}`, `/api/me/history` |
 
-Las dependencias bajan en ese orden y solo cruzan fachadas `acl`. Para no formar ciclos, `marketplace` y `communication` declaran los puertos `ListingCoordinations` y `ConversationDeals`, que `transactions` implementa. Se conserva el orden de bloqueo aviso → acuerdo. Las escrituras pasan por agregados con reglas (`Listing`, `Deal`, `Challenge`); las lecturas son consultas SQL que devuelven el contrato tal cual. El perfil público y el historial viven en `transactions` porque se calculan desde acuerdos y reseñas.
+Las dependencias bajan en ese orden y solo cruzan fachadas `acl`. Para no formar ciclos, `marketplace` y `communication` declaran los puertos `ListingCoordinations` y `ConversationDeals`, que `transactions` implementa. Se conserva el orden de bloqueo aviso → acuerdo → comprobante. Las escrituras pasan por agregados con reglas (`Listing`, `Deal`, `Challenge`); las lecturas son consultas SQL que devuelven el contrato tal cual. El perfil público y el historial viven en `transactions` porque se calculan desde acuerdos y reseñas.
 
-Los mensajes se resuelven por clave: `messages.properties` (inglés) y `messages_es.properties`. Mientras web y móvil no envíen `Accept-Language`, la API responde siempre en es-419 (`spring.web.locale-resolver=fixed`).
+Los mensajes se resuelven por clave: `messages.properties` (inglés) y `messages_es.properties`. Mientras web y móvil no envíen `Accept-Language`, la API responde siempre en es-419 (`spring.web.locale-resolver=fixed`). Los errores responden `{message, code}`: `code` es la clave del mensaje y no cambia con el idioma, así que los clientes deciden con ella.
 
 ## Verificar
 
@@ -90,4 +91,6 @@ Render Free se suspende por inactividad. Salud: `/actuator/health/liveness`, sin
 
 Para conservar fotos locales existentes al cambiar a R2, copiarlas previamente al bucket con sus claves UUID. Las migraciones conservan referencias, pero no trasladan archivos.
 
-Siguiente incremento: estados del comprobante, inasistencia, nueva coordinación tras cancelar, oferta continua, notificaciones, reportes y soporte, e inglés por defecto cuando web y móvil envíen `Accept-Language`.
+Antes de promover V8 y V9 (contrato 0.4.0), crear una rama o un respaldo de Neon y ensayar su restauración: el rollback de Render reutiliza un artefacto anterior, pero no revierte migraciones. Web y móvil del mismo corte se promueven junto con la API.
+
+Siguiente incremento: notificaciones, reportes y soporte, e inglés por defecto cuando web y móvil envíen `Accept-Language`.

@@ -15,6 +15,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -74,6 +75,16 @@ public class ScenarioWorld {
         last = mvc.perform(request).andReturn();
     }
 
+    /** A multipart request, as clients send receipts: the file plus text fields. */
+    void upload(String path, String actor, MockMultipartFile file, Map<String, String> fields) throws Exception {
+        var request = MockMvcRequestBuilders.multipart(path).file(file)
+            .header("X-UPCX-Client", "mobile")
+            .header("Accept-Language", LANGUAGE.toLanguageTag());
+        fields.forEach(request::param);
+        if (actor != null) request.header("Authorization", "Bearer " + student(actor).token());
+        last = mvc.perform(request).andReturn();
+    }
+
     int status() { return last.getResponse().getStatus(); }
 
     String header(String name) { return last.getResponse().getHeader(name); }
@@ -96,6 +107,10 @@ public class ScenarioWorld {
         for (var listing : listings) {
             db.sql("UPDATE listings SET reserved_deal_id=NULL WHERE id=?").param(listing).update();
             db.sql("DELETE FROM reviews WHERE deal_id IN (SELECT d.id FROM deals d JOIN conversations c ON c.id=d.conversation_id WHERE c.listing_id=?)").param(listing).update();
+            db.sql("DELETE FROM deal_events WHERE deal_id IN (SELECT d.id FROM deals d JOIN conversations c ON c.id=d.conversation_id WHERE c.listing_id=?)").param(listing).update();
+            // Corrections point at the receipt they correct, so they go first.
+            db.sql("DELETE FROM payment_evidences WHERE replaces_id IS NOT NULL AND conversation_id IN (SELECT id FROM conversations WHERE listing_id=?)").param(listing).update();
+            db.sql("DELETE FROM payment_evidences WHERE conversation_id IN (SELECT id FROM conversations WHERE listing_id=?)").param(listing).update();
             db.sql("DELETE FROM deals WHERE conversation_id IN (SELECT id FROM conversations WHERE listing_id=?)").param(listing).update();
             db.sql("DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE listing_id=?)").param(listing).update();
             db.sql("DELETE FROM conversation_reads WHERE conversation_id IN (SELECT id FROM conversations WHERE listing_id=?)").param(listing).update();

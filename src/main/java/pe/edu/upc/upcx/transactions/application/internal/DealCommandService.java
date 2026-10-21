@@ -1,85 +1,124 @@
 package pe.edu.upc.upcx.transactions.application.internal;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.upc.upcx.communication.interfaces.acl.CommunicationContextFacade;
+import pe.edu.upc.upcx.communication.interfaces.acl.ConversationParticipants;
+import pe.edu.upc.upcx.marketplace.interfaces.acl.ListingAvailability;
 import pe.edu.upc.upcx.marketplace.interfaces.acl.MarketplaceContextFacade;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 import pe.edu.upc.upcx.transactions.domain.model.aggregates.Deal;
-import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealAction;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealTerms;
+import pe.edu.upc.upcx.transactions.domain.model.valueobjects.Participant;
 import pe.edu.upc.upcx.transactions.infrastructure.persistence.jdbc.DealRepository;
 
-/** Every step locks the listing before the deal, so all deals competing for one listing serialize on it. */
+/**
+ * Every step locks the listing before the deal, so all deals competing for one listing serialize on it. Each step
+ * names the deal it acts on; a conversation keeps one open deal at a time and the closed ones as history.
+ */
 @Service
 public class DealCommandService {
     private final CommunicationContextFacade communication;
     private final MarketplaceContextFacade marketplace;
     private final DealRepository deals;
+    private final int maxUnsuccessful;
+    private final Duration noShowWait;
 
-    public DealCommandService(CommunicationContextFacade communication, MarketplaceContextFacade marketplace, DealRepository deals) {
+    public DealCommandService(CommunicationContextFacade communication, MarketplaceContextFacade marketplace, DealRepository deals,
+                              @Value("${upcx.deals.max-unsuccessful:3}") int maxUnsuccessful,
+                              @Value("${upcx.deals.no-show-wait:15m}") Duration noShowWait) {
         this.communication = communication; this.marketplace = marketplace; this.deals = deals;
+        this.maxUnsuccessful = maxUnsuccessful; this.noShowWait = noShowWait;
     }
 
+    /** A new coordination opens once the previous one closed, until too many fell through in the conversation. */
     @Transactional
     public void propose(UUID student, UUID conversationId, DealTerms terms) {
         var conversation = communication.participants(student, conversationId);
         var listing = marketplace.lockForCoordination(conversation.listingId());
+        if (deals.hasActive(conversationId)) throw DomainException.conflict("deal.exists");
         if (!listing.isAvailable()) throw DomainException.conflict("listing.unavailable");
+        if (deals.countUnsuccessful(conversationId) >= maxUnsuccessful) throw DomainException.conflict("deal.attempts_exhausted");
         terms.requireFitFor(listing.campus(), Instant.now());
-        if (deals.existsFor(conversationId)) throw DomainException.conflict("deal.exists");
-        deals.insert(Deal.propose(conversationId, student, conversation.isBuyer(student), terms));
+        deals.insert(Deal.propose(conversationId, participant(conversation, student), terms));
         communication.recordActivity(conversationId);
     }
 
     @Transactional
-    public void revise(UUID student, UUID conversationId, DealTerms terms) {
-        var conversation = communication.participants(student, conversationId);
-        var listing = marketplace.lockForCoordination(conversation.listingId());
-        var deal = locked(conversationId);
+    public void revise(UUID student, UUID conversationId, UUID dealId, DealTerms terms) {
+        var step = start(student, conversationId, dealId);
+        var deal = step.deal();
         deal.ensureRevisable();
-        if (!listing.isAvailable() && !listing.isReservedFor(deal.id())) throw DomainException.conflict("deal.listing_taken");
-        terms.requireFitFor(listing.campus(), Instant.now());
-        deal.revise(terms, conversation.isBuyer(student));
+        if (!step.listing().isAvailable() && !step.listing().isReservedFor(deal.id())) throw DomainException.conflict("deal.listing_taken");
+        terms.requireFitFor(step.listing().campus(), Instant.now());
+        deal.revise(terms, step.participant());
         deals.save(deal);
         // New terms need a new acceptance, so a reservation this deal held is given back.
-        marketplace.release(listing.id(), deal.id());
+        marketplace.release(step.listing().id(), deal.id());
+        communication.recordActivity(conversationId);
+    }
+
+    /** The revision a participant's screen shows, if given, must still be the deal's. */
+    @Transactional
+    public void accept(UUID student, UUID conversationId, UUID dealId, Integer revision) {
+        var step = start(student, conversationId, dealId);
+        var deal = step.deal();
+        deal.ensureAwaitingAcceptance();
+        deal.ensureRevision(revision);
+        if (!step.listing().isAvailable()) throw DomainException.conflict("deal.reserved_elsewhere");
+        var agreed = deal.accept(step.participant(), Instant.now());
+        deals.save(deal);
+        if (agreed) marketplace.reserve(step.listing().id(), deal.id());
         communication.recordActivity(conversationId);
     }
 
     @Transactional
-    public void transition(UUID student, UUID conversationId, String action) {
-        var conversation = communication.participants(student, conversationId);
-        var listing = marketplace.lockForCoordination(conversation.listingId());
-        var deal = locked(conversationId);
-        var buyer = conversation.isBuyer(student);
-        switch (DealAction.of(action)) {
-            case CANCEL -> {
-                deal.cancel();
-                deals.save(deal);
-                marketplace.release(listing.id(), deal.id());
-            }
-            case ACCEPT -> {
-                deal.ensureAwaitingAcceptance();
-                if (!listing.isAvailable()) throw DomainException.conflict("deal.reserved_elsewhere");
-                var agreed = deal.accept(buyer, Instant.now());
-                deals.save(deal);
-                if (agreed) marketplace.reserve(listing.id(), deal.id());
-            }
-            case CONFIRM -> {
-                deal.ensureAgreed();
-                if (!listing.isHeldBy(deal.id())) throw DomainException.forbidden("access.not_yours");
-                var completed = deal.confirmDelivery(buyer);
-                deals.save(deal);
-                if (completed) marketplace.completeSale(listing.id(), deal.id());
-            }
-        }
+    public void confirm(UUID student, UUID conversationId, UUID dealId) {
+        var step = start(student, conversationId, dealId);
+        var deal = step.deal();
+        deal.ensureAgreed();
+        if (!step.listing().isCommittedTo(deal.id())) throw DomainException.forbidden("access.not_yours");
+        var completed = deal.confirmDelivery(step.participant());
+        deals.save(deal);
+        if (completed) marketplace.completeSale(step.listing().id(), deal.id());
         communication.recordActivity(conversationId);
     }
 
-    private Deal locked(UUID conversationId) {
-        return deals.findByConversationForUpdate(conversationId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
+    /** Cancelling a cancelled deal changes nothing. */
+    @Transactional
+    public void cancel(UUID student, UUID conversationId, UUID dealId, String reason) {
+        var step = start(student, conversationId, dealId);
+        var deal = step.deal();
+        if (!deal.cancel(step.participant(), reason)) return;
+        deals.save(deal);
+        marketplace.release(step.listing().id(), deal.id());
+        communication.recordActivity(conversationId);
+    }
+
+    @Transactional
+    public void reportNoShow(UUID student, UUID conversationId, UUID dealId) {
+        var step = start(student, conversationId, dealId);
+        var deal = step.deal();
+        deal.reportNoShow(step.participant(), Instant.now(), noShowWait);
+        deals.save(deal);
+        marketplace.release(step.listing().id(), deal.id());
+        communication.recordActivity(conversationId);
+    }
+
+    private record Step(Participant participant, ListingAvailability listing, Deal deal) {}
+
+    private Step start(UUID student, UUID conversationId, UUID dealId) {
+        var conversation = communication.participants(student, conversationId);
+        var listing = marketplace.lockForCoordination(conversation.listingId());
+        var deal = deals.findNamedForUpdate(conversationId, dealId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
+        return new Step(participant(conversation, student), listing, deal);
+    }
+
+    private static Participant participant(ConversationParticipants conversation, UUID student) {
+        return new Participant(student, conversation.isBuyer(student));
     }
 }

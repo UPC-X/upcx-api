@@ -84,16 +84,16 @@ class DealRevisionIntegrationTests {
         assertEquals(new BigDecimal("58.00"),deal().get("price"));
         assertEquals("Biblioteca, segundo piso",deal().get("meeting_point"));
 
-        deals.transition(seller,conversation,"accept");
+        deals.accept(seller,conversation,null,null);
         assertEquals("proposed",deal().get("status"));
         assertEquals("available",listing().get("status"));
-        assertConflict(() -> deals.transition(seller,conversation,"confirm"));
-        deals.transition(buyer,conversation,"accept");
+        assertConflict(() -> deals.confirm(seller,conversation,null));
+        deals.accept(buyer,conversation,null,null);
         assertEquals("agreed",deal().get("status"));
         assertEquals(original.get("id"),listing().get("reserved_deal_id"));
-        deals.transition(seller,conversation,"confirm");
+        deals.confirm(seller,conversation,null);
         assertEquals("agreed",deal().get("status"));
-        deals.transition(buyer,conversation,"confirm");
+        deals.confirm(buyer,conversation,null);
         assertEquals("completed",deal().get("status"));
         assertEquals("sold",listing().get("status"));
     }
@@ -106,7 +106,7 @@ class DealRevisionIntegrationTests {
             .andExpect(jsonPath("$.deal.proposer_id").value(seller.toString()))
             .andExpect(jsonPath("$.deal.buyer_accepted").value(true))
             .andExpect(jsonPath("$.deal.seller_accepted").value(false));
-        deals.transition(seller,conversation,"accept");
+        deals.accept(seller,conversation,null,null);
         assertEquals("agreed",deal().get("status"));
     }
 
@@ -125,9 +125,9 @@ class DealRevisionIntegrationTests {
     void terminalAgreementsRejectRevision(String terminal) throws Exception {
         proposeAndAgree();
         if (terminal.equals("completed")) {
-            deals.transition(buyer,conversation,"confirm");
-            deals.transition(seller,conversation,"confirm");
-        } else deals.transition(buyer,conversation,"cancel");
+            deals.confirm(buyer,conversation,null);
+            deals.confirm(seller,conversation,null);
+        } else deals.cancel(buyer,conversation,null,null);
         var before = deal();
         var listingBefore = listing();
         revise(sellerToken,new BigDecimal("50.00"),"Patio").andExpect(status().isConflict());
@@ -139,7 +139,7 @@ class DealRevisionIntegrationTests {
     @ValueSource(booleans = {true,false})
     void declaredDeliveryCannotBeErasedByRescheduling(boolean buyerConfirms) throws Exception {
         proposeAndAgree();
-        deals.transition(buyerConfirms ? buyer : seller,conversation,"confirm");
+        deals.confirm(buyerConfirms ? buyer : seller,conversation,null);
         var before = deal();
         revise(buyerConfirms ? sellerToken : buyerToken,new BigDecimal("50.00"),"Patio")
             .andExpect(status().isConflict());
@@ -154,15 +154,15 @@ class DealRevisionIntegrationTests {
             .params(UUID.randomUUID(),listing,outsider).query(UUID.class).single();
         revise(sellerToken,new BigDecimal("58.00"),"Biblioteca nueva").andExpect(status().isOk());
         deals.propose(outsider,competing,terms("Patio"));
-        deals.transition(seller,competing,"accept");
+        deals.accept(seller,competing,null,null);
         var reserved = listing().get("reserved_deal_id");
-        assertConflict(() -> deals.transition(buyer,conversation,"accept"));
+        assertConflict(() -> deals.accept(buyer,conversation,null,null));
         revise(buyerToken,new BigDecimal("50.00"),"Otra hora").andExpect(status().isConflict());
         assertEquals(reserved,listing().get("reserved_deal_id"));
-        deals.transition(seller,conversation,"cancel");
+        deals.cancel(seller,conversation,null,null);
         assertEquals("reserved",listing().get("status"));
         assertEquals(reserved,listing().get("reserved_deal_id"));
-        deals.transition(seller,competing,"cancel");
+        deals.cancel(seller,competing,null,null);
         assertEquals("available",listing().get("status"));
         assertNull(listing().get("reserved_deal_id"));
     }
@@ -177,7 +177,7 @@ class DealRevisionIntegrationTests {
         mvc.perform(put(path()).header("Authorization","Bearer "+sellerToken).contentType(MediaType.APPLICATION_JSON)
             .content(body("Monterrico","Patio",OffsetDateTime.now().minusDays(1),"50.00")))
             .andExpect(status().isBadRequest());
-        for (var price : new String[] {"0","-1","50.001"}) {
+        for (var price : new String[] {"-1","50.001"}) {
             mvc.perform(put(path()).header("Authorization","Bearer "+sellerToken).contentType(MediaType.APPLICATION_JSON)
                 .content(body("Monterrico","Patio",OffsetDateTime.now().plusDays(1),price)))
                 .andExpect(status().isBadRequest());
@@ -194,8 +194,8 @@ class DealRevisionIntegrationTests {
         listings.favorite(buyer,listing);
         proposeAndAgree();
         assertTrue(activeCatalogHasListing());
-        deals.transition(buyer,conversation,"confirm");
-        deals.transition(seller,conversation,"confirm");
+        deals.confirm(buyer,conversation,null);
+        deals.confirm(seller,conversation,null);
         assertFalse(activeCatalogHasListing());
         var page = new Pagination(100,0);
         assertEquals("sold",catalog.listing(buyer,listing).get("status"));
@@ -222,7 +222,7 @@ class DealRevisionIntegrationTests {
     }
     private void proposeAndAgree() {
         deals.propose(buyer,conversation,terms("Biblioteca"));
-        deals.transition(seller,conversation,"accept");
+        deals.accept(seller,conversation,null,null);
     }
     private DealTerms terms(String point) {
         return new DealTerms(new BigDecimal("60.00"),"Monterrico",point,OffsetDateTime.now().plusDays(1));
