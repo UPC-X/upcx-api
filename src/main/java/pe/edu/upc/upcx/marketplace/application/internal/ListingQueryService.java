@@ -15,14 +15,34 @@ import pe.edu.upc.upcx.marketplace.infrastructure.persistence.jdbc.ListingQueryR
 import pe.edu.upc.upcx.marketplace.infrastructure.persistence.jdbc.ListingQueryRepository.CatalogPage;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Campus;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
+import pe.edu.upc.upcx.shared.interfaces.rest.Messages;
 
 @Service
 public class ListingQueryService {
     // Quick picks only: they are not official meeting points.
     private static final List<String> SUGGESTED_MEETING_POINTS = List.of("Entrada principal", "Biblioteca", "Cafetería");
+    private static final Map<String, String> LABEL_KEYS = Map.ofEntries(
+        Map.entry("Monterrico", "meta.campus.monterrico"),
+        Map.entry("San Miguel", "meta.campus.san_miguel"),
+        Map.entry("San Isidro", "meta.campus.san_isidro"),
+        Map.entry("Villa", "meta.campus.villa"),
+        Map.entry("Tecnología", "meta.category.tecnologia"),
+        Map.entry("Libros", "meta.category.libros"),
+        Map.entry("Ropa", "meta.category.ropa"),
+        Map.entry("Otros", "meta.category.otros"),
+        Map.entry("Nuevo", "meta.condition.nuevo"),
+        Map.entry("Como nuevo", "meta.condition.como_nuevo"),
+        Map.entry("Usado", "meta.condition.usado"),
+        Map.entry("product", "meta.type.product"),
+        Map.entry("service", "meta.type.service"),
+        Map.entry("tutoring", "meta.type.tutoring"));
     private final ListingQueryRepository listings;
+    private final Messages messages;
 
-    public ListingQueryService(ListingQueryRepository listings) { this.listings = listings; }
+    public ListingQueryService(ListingQueryRepository listings, Messages messages) {
+        this.listings = listings;
+        this.messages = messages;
+    }
 
     public CatalogPage search(SearchListingsQuery query) { return listings.search(query); }
     public CatalogPage search(UUID viewer, SearchListingsQuery query, UUID sellerId) { return listings.search(viewer, query, sellerId); }
@@ -49,6 +69,15 @@ public class ListingQueryService {
         var meta = new LinkedHashMap<String,Object>();
         meta.put("campuses", Campus.all()); meta.put("categories", Category.all()); meta.put("conditions", ListingCondition.all());
         meta.put("types", ListingType.all()); meta.put("suggested_meeting_points", points);
+        meta.put("campus_options", options(Campus.all()));
+        meta.put("category_options", options(Category.all()));
+        meta.put("condition_options", options(ListingCondition.all()));
+        meta.put("type_options", options(ListingType.all()));
         return meta;
+    }
+
+    /** Stored values stay unchanged. Labels follow the request language. */
+    private List<Map<String,String>> options(List<String> values) {
+        return values.stream().map(value -> Map.of("value", value, "label", messages.get(LABEL_KEYS.get(value)))).toList();
     }
 }

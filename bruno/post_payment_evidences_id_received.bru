@@ -1,0 +1,19 @@
+meta {
+  name: post_payment_evidences_id_received
+  type: http
+  seq: 132
+}
+post {
+  url: {{baseUrl}}/payment-evidences/{id}/received
+  body: json
+  auth: bearer
+}
+body:json {
+  {}
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}

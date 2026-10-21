@@ -1,0 +1,16 @@
+meta {
+  name: get_auth_me
+  type: http
+  seq: 108
+}
+get {
+  url: {{baseUrl}}/auth/me
+  body: none
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}

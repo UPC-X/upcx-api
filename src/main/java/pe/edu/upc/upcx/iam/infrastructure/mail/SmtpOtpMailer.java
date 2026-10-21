@@ -24,8 +24,9 @@ class SmtpOtpMailer implements OtpMailer {
         var message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(recipient);
-        message.setSubject(OtpMailer.subject(purpose));
-        message.setText(OtpMailer.text(code));
+        var locale = OtpMailer.locale();
+        message.setSubject(OtpMailer.subject(purpose, locale));
+        message.setText(OtpMailer.text(code, locale));
         try {
             sender.send(message);
         } catch (MailException e) {

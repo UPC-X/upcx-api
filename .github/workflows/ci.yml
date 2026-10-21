@@ -41,6 +41,16 @@ jobs:
         with:
           name: cucumber-report
           path: target/cucumber
+      - name: Publish static analysis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis
+          if-no-files-found: warn
+          path: |
+            target/spotbugsXml.xml
+            target/pmd.xml
+            target/cpd.xml
       - name: Validate published API contract
         run: |
           python3 -m pip install -r scripts/requirements-test.txt

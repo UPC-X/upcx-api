@@ -40,6 +40,7 @@ public class SecurityConfiguration {
             .authorizeHttpRequests(c -> c.anyRequest().permitAll())
             .addFilterBefore(new AuthRateLimitFilter(messages, locales), UsernamePasswordAuthenticationFilter.class)
             .addFilterAfter(new ClientHeaderFilter(), AuthRateLimitFilter.class)
+            .addFilterAfter(new RequestIdFilter(), ClientHeaderFilter.class)
             .build();
     }
 }

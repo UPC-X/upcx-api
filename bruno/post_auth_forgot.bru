@@ -1,0 +1,16 @@
+meta {
+  name: post_auth_forgot
+  type: http
+  seq: 106
+}
+post {
+  url: {{baseUrl}}/auth/forgot
+  body: json
+  auth: none
+}
+body:json {
+  {}
+}
+headers {
+  X-UPCX-Client: mobile
+}

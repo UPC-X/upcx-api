@@ -66,7 +66,8 @@ class ResendOtpMailer implements OtpMailer {
                 .header("Idempotency-Key", "upcx-otp/" + challengeId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("from", from, "to", List.of(recipient),
-                    "subject", OtpMailer.subject(purpose), "text", OtpMailer.text(code)))
+                    "subject", OtpMailer.subject(purpose, OtpMailer.locale()),
+                    "text", OtpMailer.text(code, OtpMailer.locale())))
                 .exchange((request, response) -> {
                     if (!response.getStatusCode().is2xxSuccessful()) throw OtpMailer.unavailable();
                     return null;
