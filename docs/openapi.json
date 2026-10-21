@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de la API usan {message, code}: message es el texto para mostrar y code, su clave estable, que no cambia con el idioma. Los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
   },
   "servers": [
@@ -650,6 +650,10 @@
           "is_favorite": {
             "type": "boolean",
             "description": "Indica si el estudiante autenticado guardó este aviso."
+          },
+          "under_review": {
+            "type": "boolean",
+            "description": "Visible solo al propietario. Indica reportes abiertos o en revisión; no cambia la disponibilidad y se omite para otros estudiantes."
           }
         },
         "description": "Respuesta de publicación. La URL de la foto es /api/images/{image_id}."
@@ -776,6 +780,10 @@
           "is_favorite": {
             "type": "boolean",
             "description": "Indica si el estudiante autenticado guardó este aviso."
+          },
+          "under_review": {
+            "type": "boolean",
+            "description": "Visible solo al propietario. Indica reportes abiertos o en revisión; no cambia la disponibilidad y se omite para otros estudiantes."
           }
         }
       },
@@ -906,6 +914,10 @@
           "is_favorite": {
             "type": "boolean",
             "description": "Indica si el estudiante autenticado guardó este aviso."
+          },
+          "under_review": {
+            "type": "boolean",
+            "description": "Visible solo al propietario. Indica reportes abiertos o en revisión; no cambia la disponibilidad y se omite para otros estudiantes."
           }
         }
       },
@@ -2084,6 +2096,136 @@
           }
         },
         "description": "Conteos exactos del estudiante autenticado, sin depender de una página de resultados. Las conversaciones no leídas tienen al menos un mensaje de la contraparte pendiente de lectura."
+      },
+      "ReportInput": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "prohibited_item",
+              "misleading",
+              "suspected_fraud",
+              "offensive",
+              "other"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "description": "Reporte de un aviso ajeno visible. El motivo es obligatorio; una explicación en blanco se guarda como null."
+      },
+      "ReportReceipt": {
+        "type": "object",
+        "required": [
+          "id",
+          "listing_id",
+          "reason",
+          "detail",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "prohibited_item",
+              "misleading",
+              "suspected_fraud",
+              "offensive",
+              "other"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "reviewing",
+              "closed"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SupportInput": {
+        "type": "object",
+        "required": [
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "description": "Los campos deben contener texto, no solo espacios. Se requiere sesión de estudiante verificado; no es el formulario de visitante de US50."
+      },
+      "SupportTicket": {
+        "type": "object",
+        "required": [
+          "id",
+          "subject",
+          "body",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "reviewing",
+              "closed"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     },
     "parameters": {
@@ -2185,9 +2327,10 @@
         },
         "headers": {
           "Retry-After": {
-            "description": "Segundos de espera cuando el limitador por IP emite este encabezado. El enfriamiento OTP puede no incluirlo.",
+            "description": "Segundos que faltan para volver a intentar la solicitud.",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1
             }
           }
         }
@@ -3572,6 +3715,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         },
         "parameters": [
@@ -3592,7 +3738,7 @@
             }
           }
         },
-        "description": "clientId es opcional. La clave se limita al emisor y a la conversación: el reintento con el mismo contenido no duplica el mensaje ni su actividad; reutilizarla con otro contenido responde 409."
+        "description": "clientId es opcional. La clave se limita al emisor y a la conversación: el reintento con el mismo contenido no duplica el mensaje ni su actividad; reutilizarla con otro contenido responde 409. Presupuesto por estudiante de 60 solicitudes por minuto por defecto, compartido entre hilos y sesiones."
       },
       "get": {
         "summary": "Consultar mensajes nuevos de una conversación propia",
@@ -4168,7 +4314,7 @@
       "post": {
         "summary": "Adjuntar comprobante opcional a un acuerdo aceptado",
         "operationId": "post_conversations_id_payment_evidences",
-        "description": "Solo participantes de un acuerdo agreed; en un aviso de unidad única, el acuerdo debe conservar su reserva. JPEG/PNG de hasta 5 MB y 20 megapíxeles; se recodifica sin metadatos. method, amount y reference los declara quien sube el archivo y se validan antes de guardarlo. No cambia el acuerdo, la reserva ni las confirmaciones.",
+        "description": "Solo participantes de un acuerdo agreed; en un aviso de unidad única, el acuerdo debe conservar su reserva. JPEG/PNG de hasta 5 MB y 20 megapíxeles; se recodifica sin metadatos. method, amount y reference los declara quien sube el archivo y se validan antes de guardarlo. No cambia el acuerdo, la reserva ni las confirmaciones. Presupuesto de comprobantes por estudiante: 10 solicitudes en 10 minutos por defecto, compartido entre cargas y respuestas.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -4267,6 +4413,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4375,6 +4524,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4438,6 +4590,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         }
       }
@@ -4587,6 +4742,161 @@
             "$ref": "#/components/responses/Error403"
           }
         }
+      }
+    },
+    "/listings/{id}/reports": {
+      "post": {
+        "summary": "Reportar un aviso ajeno para revisión",
+        "operationId": "report_listing",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "description": "Solo con sesión. Un aviso propio responde 403 report.own y uno retirado de otro estudiante responde 404. Cada estudiante mantiene como máximo un reporte open o reviewing por aviso (409 report.already_open); después del cierre puede reportar de nuevo. Marca under_review solo para el dueño, sin retirar, reservar ni sancionar automáticamente. Presupuesto por estudiante: 5 solicitudes/hora por defecto, compartido entre avisos y sesiones."
+      }
+    },
+    "/support": {
+      "post": {
+        "summary": "Enviar una solicitud privada de soporte",
+        "operationId": "create_support_ticket",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportTicket"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "description": "Requiere sesión. Devuelve el número y el estado del ticket como confirmación de recepción. Cubre solo la parte autenticada de US50: el visitante sigue usando el correo de la landing. Presupuesto por estudiante: 5 solicitudes/hora por defecto, compartido entre sesiones."
+      }
+    },
+    "/me/support": {
+      "get": {
+        "summary": "Consultar solicitudes propias de soporte",
+        "operationId": "get_my_support_tickets",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupportTicket"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de tickets propios antes de paginar.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "description": "no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "description": "Solo tickets del estudiante autenticado, orden estable descendente (created_at,id). La consulta no consume presupuesto de escritura."
       }
     }
   }

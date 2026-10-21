@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import pe.edu.upc.upcx.iam.interfaces.acl.IamContextFacade;
 import pe.edu.upc.upcx.shared.interfaces.rest.ImageResponses;
+import pe.edu.upc.upcx.shared.infrastructure.security.StudentRateLimiter;
+import pe.edu.upc.upcx.shared.infrastructure.security.StudentRateLimiter.Category;
 import pe.edu.upc.upcx.transactions.application.internal.PaymentEvidenceCommandService;
 import pe.edu.upc.upcx.transactions.application.internal.PaymentEvidenceQueryService;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.PaymentDetails;
@@ -28,9 +30,11 @@ public class PaymentEvidenceController {
     private final IamContextFacade iam;
     private final PaymentEvidenceCommandService commands;
     private final PaymentEvidenceQueryService queries;
+    private final StudentRateLimiter limits;
 
-    public PaymentEvidenceController(IamContextFacade iam, PaymentEvidenceCommandService commands, PaymentEvidenceQueryService queries) {
+    public PaymentEvidenceController(IamContextFacade iam, PaymentEvidenceCommandService commands, PaymentEvidenceQueryService queries, StudentRateLimiter limits) {
         this.iam = iam; this.commands = commands; this.queries = queries;
+        this.limits = limits;
     }
 
     /** The declared method, amount and reference arrive as text fields next to the file and are checked before it is stored. */
@@ -39,19 +43,24 @@ public class PaymentEvidenceController {
         @RequestParam(required=false) String method, @RequestParam(required=false) String amount, @RequestParam(required=false) String reference,
         @RequestParam(required=false) UUID dealId, @RequestParam(required=false) UUID replacesId) {
         var student = iam.currentStudentId(req);
+        limits.require(student, Category.EVIDENCE);
         var evidence = commands.upload(student, id, dealId, replacesId, PaymentDetails.of(method, amount, reference), file);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.metadata(evidence));
     }
 
     @PostMapping("/payment-evidences/{id}/received")
     ResponseEntity<?> received(HttpServletRequest req, @PathVariable UUID id) {
-        commands.review(iam.currentStudentId(req), id, true, null);
+        var student = iam.currentStudentId(req);
+        limits.require(student, Category.EVIDENCE);
+        commands.review(student, id, true, null);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.metadata(id));
     }
 
     @PostMapping("/payment-evidences/{id}/disputed")
     ResponseEntity<?> disputed(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody(required=false) EvidenceDisputeResource resource) {
-        commands.review(iam.currentStudentId(req), id, false, resource == null ? null : resource.note());
+        var student = iam.currentStudentId(req);
+        limits.require(student, Category.EVIDENCE);
+        commands.review(student, id, false, resource == null ? null : resource.note());
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.metadata(id));
     }
 

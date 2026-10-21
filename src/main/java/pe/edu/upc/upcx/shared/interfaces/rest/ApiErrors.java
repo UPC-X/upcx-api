@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
+import pe.edu.upc.upcx.shared.domain.exceptions.RateLimitExceededException;
 
 /**
  * Every refusal leaves the API as {@code {"message": ..., "code": ...}}, where the code is the message key. Business
@@ -21,6 +22,12 @@ public class ApiErrors {
     private final Messages messages;
 
     public ApiErrors(Messages messages) { this.messages = messages; }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    ResponseEntity<Map<String,String>> limited(RateLimitExceededException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", Long.toString(e.retryAfterSeconds()))
+            .body(messages.error(e.getMessage()));
+    }
 
     @ExceptionHandler(DomainException.class)
     ResponseEntity<Map<String,String>> rejected(DomainException e) {

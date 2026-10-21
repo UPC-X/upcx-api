@@ -1,0 +1,28 @@
+meta {
+  name: Support create
+  type: http
+  seq: 14
+}
+post {
+  url: {{baseUrl}}/api/support
+  body: json
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+  Content-Type: application/json
+  Accept-Language: es-419
+}
+body:json {
+  {
+    "subject": "Consulta sintética",
+    "body": "Necesito ayuda con la cuenta de demostración de UPC-X."
+  }
+}
+docs {
+  Requiere sesión: devuelve id y status como confirmación. US50 sigue parcial para visitantes.
+  El límite predeterminado es 5 solicitudes por estudiante y hora; 429 incluye Retry-After.
+}

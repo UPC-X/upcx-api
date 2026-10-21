@@ -17,6 +17,8 @@ import pe.edu.upc.upcx.communication.interfaces.rest.resources.MessageResource;
 import pe.edu.upc.upcx.iam.interfaces.acl.IamContextFacade;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
 import pe.edu.upc.upcx.shared.interfaces.rest.Messages;
+import pe.edu.upc.upcx.shared.infrastructure.security.StudentRateLimiter;
+import pe.edu.upc.upcx.shared.infrastructure.security.StudentRateLimiter.Category;
 
 @RestController
 @RequestMapping("/api")
@@ -25,9 +27,11 @@ public class ConversationController {
     private final ConversationCommandService commands;
     private final ConversationQueryService queries;
     private final Messages messages;
+    private final StudentRateLimiter limits;
 
-    public ConversationController(IamContextFacade iam, ConversationCommandService commands, ConversationQueryService queries, Messages messages) {
+    public ConversationController(IamContextFacade iam, ConversationCommandService commands, ConversationQueryService queries, Messages messages, StudentRateLimiter limits) {
         this.iam = iam; this.commands = commands; this.queries = queries; this.messages = messages;
+        this.limits = limits;
     }
 
     @PostMapping("/listings/{id}/contact") Object contact(HttpServletRequest req, @PathVariable UUID id) {
@@ -50,6 +54,7 @@ public class ConversationController {
         commands.markRead(iam.currentStudentId(req), id); return messages.body("conversation.read");
     }
     @PostMapping("/conversations/{id}/messages") Object message(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody MessageResource resource) {
-        var sender = iam.currentStudentId(req); commands.post(sender, id, resource.content(), resource.clientId()); return queries.detail(sender, id);
+        var sender = iam.currentStudentId(req); limits.require(sender, Category.MESSAGES);
+        commands.post(sender, id, resource.content(), resource.clientId()); return queries.detail(sender, id);
     }
 }

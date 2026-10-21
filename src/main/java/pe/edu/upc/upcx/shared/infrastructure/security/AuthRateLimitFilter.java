@@ -6,15 +6,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
+import java.time.Clock;
+import java.time.Duration;
 import org.springframework.context.MessageSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.LocaleResolver;
 
 /** At most 30 account requests per minute for each address and route, so codes and passwords cannot be guessed in bulk. */
 public class AuthRateLimitFilter extends OncePerRequestFilter {
-    private final Map<String, long[]> buckets = new HashMap<>();
+    private final FixedWindowRateLimiter limiter = new FixedWindowRateLimiter(Clock.systemUTC(), 10_000);
     private final MessageSource messages;
     private final LocaleResolver locales;
 
@@ -23,14 +23,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         this.locales = locales;
     }
 
-    synchronized boolean limited(String key) {
-        long now = System.currentTimeMillis();
-        buckets.entrySet().removeIf(e -> now - e.getValue()[0] >= 60_000);
-        // Bound memory even if many source addresses make requests.
-        if (buckets.size() >= 10_000 && !buckets.containsKey(key)) return true;
-        var bucket = buckets.computeIfAbsent(key, unused -> new long[]{now, 0});
-        return ++bucket[1] > 30;
-    }
+    boolean limited(String key) { return limiter.acquire(key, 30, Duration.ofMinutes(1)) > 0; }
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
