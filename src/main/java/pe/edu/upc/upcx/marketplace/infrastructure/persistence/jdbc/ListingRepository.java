@@ -52,6 +52,8 @@ public class ListingRepository {
             .params(listing.status().value(), listing.reservedDealId(), listing.id()).update();
     }
 
+    public void markUnderReview(UUID id) { db.sql("UPDATE listings SET under_review=true WHERE id=?").param(id).update(); }
+
     private void savePhotos(Listing listing) {
         for (int position = 0; position < listing.photos().size(); position++) {
             db.sql("INSERT INTO listing_images(listing_id,image_id,position) VALUES (?,?,?)")

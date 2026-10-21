@@ -79,7 +79,7 @@ class PaymentEvidenceTests {
         };
         var images = new ImageService(imageRows, storage);
         var evidence = new PaymentEvidenceQueryService(communication, new MediaContextFacade(images, imageRows), evidences);
-        var mvc = MockMvcBuilders.standaloneSetup(new ImageController(iam, images), new PaymentEvidenceController(iam, null, evidence))
+        var mvc = MockMvcBuilders.standaloneSetup(new ImageController(iam, images), new PaymentEvidenceController(iam, null, evidence, null))
             .setControllerAdvice(new ApiErrors(new Messages(new StaticMessageSource()))).build();
         mvc.perform(get("/api/payment-evidences/"+evidenceId+"/image")).andExpect(status().isUnauthorized());
         currentUser.set(outsider);

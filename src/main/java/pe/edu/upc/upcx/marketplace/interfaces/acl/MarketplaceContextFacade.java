@@ -3,6 +3,7 @@ package pe.edu.upc.upcx.marketplace.interfaces.acl;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import pe.edu.upc.upcx.marketplace.domain.model.aggregates.Listing;
+import pe.edu.upc.upcx.marketplace.domain.model.valueobjects.ListingStatus;
 import pe.edu.upc.upcx.marketplace.infrastructure.persistence.jdbc.ListingRepository;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 
@@ -24,6 +25,15 @@ public class MarketplaceContextFacade {
 
     /** A buyer can open a conversation only on an available listing of someone else. */
     public void requireOpenToBuyer(UUID listingId, UUID buyer) { locked(listingId).ensureOpenTo(buyer); }
+
+    /** Support keeps the listing locked until the report and its review marker have both been saved. */
+    public void requireReportable(UUID listingId, UUID reporter) {
+        var listing = locked(listingId);
+        if (listing.sellerId().equals(reporter)) throw DomainException.forbidden("report.own");
+        if (listing.status() == ListingStatus.WITHDRAWN) throw DomainException.notFound("resource.not_found");
+    }
+
+    public void markUnderReview(UUID listingId) { listings.markUnderReview(listingId); }
 
     public void reserve(UUID listingId, UUID dealId) {
         var listing = locked(listingId);

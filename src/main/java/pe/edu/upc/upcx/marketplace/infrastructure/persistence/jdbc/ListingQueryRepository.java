@@ -42,13 +42,15 @@ public class ListingQueryRepository {
         var items = db.sql("SELECT l.*,s.name AS seller_name,EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.student_id=?) AS is_favorite"
             + from + " ORDER BY " + query.orderBy() + " LIMIT ? OFFSET ?")
             .params(pageArgs.toArray()).query().listOfRows();
-        return new CatalogPage(withPhotos(items), total);
+        return new CatalogPage(withPhotos(reviewFlags(items, viewer)), total);
     }
 
     /** Withdrawn listings are visible only to their seller. */
     public Map<String,Object> visibleTo(UUID viewer, UUID id) {
-        return withPhotos(JdbcRows.single(db, "SELECT l.*,s.name AS seller_name,EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.student_id=?) AS is_favorite"
-            + " FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.id=? AND (l.status <> 'withdrawn' OR l.seller_id=?)", viewer, id, viewer));
+        var listing = JdbcRows.single(db, "SELECT l.*,s.name AS seller_name,EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.student_id=?) AS is_favorite"
+            + " FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.id=? AND (l.status <> 'withdrawn' OR l.seller_id=?)", viewer, id, viewer);
+        reviewFlags(List.of(listing), viewer);
+        return withPhotos(listing);
     }
 
     /** The stored listing, as a publication returns it. */
@@ -68,14 +70,20 @@ public class ListingQueryRepository {
     }
 
     public List<Map<String,Object>> favoritesOf(UUID student, Pagination page) {
-        return withPhotos(db.sql("SELECT l.*,s.name AS seller_name,f.created_at AS favorited_at,true AS is_favorite FROM favorites f JOIN listings l ON l.id=f.listing_id JOIN students s ON s.id=l.seller_id WHERE f.student_id=? AND l.status <> 'withdrawn' ORDER BY f.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
-            .params(student, page.limit(), page.offset()).query().listOfRows());
+        return withPhotos(reviewFlags(db.sql("SELECT l.*,s.name AS seller_name,f.created_at AS favorited_at,true AS is_favorite FROM favorites f JOIN listings l ON l.id=f.listing_id JOIN students s ON s.id=l.seller_id WHERE f.student_id=? AND l.status <> 'withdrawn' ORDER BY f.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
+            .params(student, page.limit(), page.offset()).query().listOfRows(), student));
     }
 
     public CatalogPage favoritesPage(UUID student, Pagination page) {
         var total = db.sql("SELECT count(*) FROM favorites f JOIN listings l ON l.id=f.listing_id WHERE f.student_id=? AND l.status<>'withdrawn'")
             .param(student).query(Long.class).single();
         return new CatalogPage(favoritesOf(student, page), total);
+    }
+
+    /** Review status is private to the listing owner in every catalog, detail and favorites response. */
+    private List<Map<String,Object>> reviewFlags(List<Map<String,Object>> listings, UUID viewer) {
+        for (var listing : listings) if (!listing.get("seller_id").equals(viewer)) listing.remove("under_review");
+        return listings;
     }
 
     // Photos are attached in one query per response, so lists stay flat instead of issuing one query per listing.

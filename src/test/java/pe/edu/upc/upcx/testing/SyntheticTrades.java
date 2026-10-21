@@ -109,6 +109,7 @@ public class SyntheticTrades {
             db.sql("DELETE FROM messages WHERE conversation_id IN " + threads).param(listing).update();
             db.sql("DELETE FROM conversation_reads WHERE conversation_id IN " + threads).param(listing).update();
             db.sql("DELETE FROM conversations WHERE listing_id=?").param(listing).update();
+            db.sql("DELETE FROM favorites WHERE listing_id=?").param(listing).update();
             db.sql("DELETE FROM listings WHERE id=?").param(listing).update();
         }
         for (var student : students) {
