@@ -44,7 +44,7 @@ jobs:
         env:
           UPCX_VALIDATE_CONTRACT: "1"
         run: |
-          COOKIE_SECURE=false java -jar target/upcx-api-0.0.1-SNAPSHOT.jar > /tmp/upcx-api.log 2>&1 &
+          COOKIE_SECURE=false java -jar target/upcx-api-*.jar > /tmp/upcx-api.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl -fsS http://localhost:8080/actuator/health; then break; fi
             sleep 1
