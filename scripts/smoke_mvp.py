@@ -3,9 +3,14 @@
 import datetime
 import http.cookiejar
 import json
+import pathlib
 import urllib.request
 import uuid
 from smoke import API, PNG, Client, account, mail_code
+
+# The served contract must be the one in the repository, whatever its version.
+CONTRACT_VERSION = json.loads((pathlib.Path(__file__).resolve().parents[1] / 'docs' / 'openapi.json')
+                              .read_text(encoding='utf-8'))['info']['version']
 
 
 def code_login_check():
@@ -57,7 +62,7 @@ def photos_status_history_check():
 
 
 def main():
-    assert Client().call('/openapi.json')['info']['version'] == '0.3.2'
+    assert Client().call('/openapi.json')['info']['version'] == CONTRACT_VERSION
     code_login_check()
     seller, buyer, stranger = account('web'), account(), account()
     image = seller.upload()

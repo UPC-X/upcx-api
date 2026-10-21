@@ -71,4 +71,4 @@ Render Free se suspende por inactividad. Salud: `/actuator/health/liveness`, sin
 
 Para conservar fotos locales existentes al cambiar a R2, copiarlas previamente al bucket con sus claves UUID. Las migraciones conservan referencias, pero no trasladan archivos.
 
-Siguiente incremento: servicios/tutorías, ofertas continuas, varias fotos, soporte/reportes, preferencias e internacionalización.
+Siguiente incremento: arquitectura por contextos, estados del comprobante, inasistencia, nueva coordinación tras cancelar, oferta continua, notificaciones, reportes y soporte, e internacionalización con inglés por defecto.
