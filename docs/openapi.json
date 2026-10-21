@@ -2,18 +2,28 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.7.0",
-    "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body."
+    "version": "0.7.1",
+    "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body. Every response carries X-Request-Id, the id the API writes on its log lines for that call; quote it when reporting a problem. /api/docs shows this document in the browser, read-only."
   },
   "servers": [
     {
       "url": "https://api.upcx.tech/api",
-      "description": "Producción"
+      "description": "Production"
     },
     {
       "url": "http://localhost:8080/api",
-      "description": "Desarrollo local"
+      "description": "Local development"
     }
+  ],
+  "tags": [
+    { "name": "Service", "description": "Public service metadata and this contract." },
+    { "name": "Access", "description": "Institutional sign-up, sign-in codes, password recovery and sessions." },
+    { "name": "Catalog", "description": "Listings, their photos, favorites and reports." },
+    { "name": "Profile", "description": "Own profile, public reputation and completed deals." },
+    { "name": "Conversations", "description": "One conversation per listing and buyer, with its messages." },
+    { "name": "Deals", "description": "Meetings arranged inside a conversation, from the proposal to the reviews." },
+    { "name": "Payment evidence", "description": "Optional receipts the participants declare; UPC-X does not verify payments." },
+    { "name": "Inbox and support", "description": "Notifications, unread counters and private support requests." }
   ],
   "security": [
     {
@@ -58,7 +68,7 @@
             "type": "string",
             "minLength": 12,
             "maxLength": 72,
-            "description": "Mínimo 12 caracteres y máximo 72 bytes UTF-8."
+            "description": "At least 12 characters and at most 72 UTF-8 bytes."
           }
         }
       },
@@ -104,7 +114,7 @@
           "challengeId": {
             "type": "string",
             "format": "uuid",
-            "description": "Desafío del registro que se está reenviando. Solo con él se conservan el nombre y la contraseña escritos al registrarse."
+            "description": "Sign-up challenge being resent. Only with it are the name and password entered at sign-up kept."
           }
         }
       },
@@ -145,7 +155,7 @@
             "type": "string",
             "minLength": 12,
             "maxLength": 72,
-            "description": "Mínimo 12 caracteres y máximo 72 bytes UTF-8."
+            "description": "At least 12 characters and at most 72 UTF-8 bytes."
           }
         }
       },
@@ -202,12 +212,12 @@
               null
             ],
             "nullable": true,
-            "description": "Obligatoria para productos; no se envía para servicios o tutorías."
+            "description": "Required for products; not sent for services or tutoring."
           },
           "imageId": {
             "type": "string",
             "format": "uuid",
-            "description": "Foto única; forma anterior de imageIds con una sola foto."
+            "description": "Single photo; the earlier form of imageIds with one photo."
           },
           "imageIds": {
             "type": "array",
@@ -217,7 +227,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Fotos en orden; la primera es la portada. Obligatorio si no se envía imageId."
+            "description": "Photos in order; the first is the cover. Required when imageId is not sent."
           },
           "type": {
             "type": "string",
@@ -231,7 +241,7 @@
           "continuous": {
             "type": "boolean",
             "default": false,
-            "description": "Oferta continua, como comida, servicios o tutorías: sigue disponible en cada acuerdo, sin reservarse ni venderse."
+            "description": "Continuous offer, such as food, services or tutoring: it stays available through every deal and is never reserved or sold."
           }
         }
       },
@@ -320,7 +330,7 @@
               "Villa",
               null
             ],
-            "description": "Vacío o null para no indicarlo."
+            "description": "Empty or null to leave it unset."
           },
           "career": {
             "type": "string",
@@ -343,7 +353,7 @@
             "type": "string",
             "nullable": true,
             "pattern": "^$|^[0-9+ ]{6,20}$",
-            "description": "Teléfono para cobros. Nunca se muestra en el perfil público."
+            "description": "Phone number for receiving payments. Never shown on the public profile."
           }
         }
       },
@@ -362,7 +372,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Clave de reintento opcional por emisor y conversación. Repetirla con el mismo contenido conserva un único mensaje; con otro contenido responde 409."
+            "description": "Optional retry key per sender and conversation. Repeating it with the same content keeps a single message; with different content the API answers 409."
           }
         }
       },
@@ -415,12 +425,12 @@
           "comment": {
             "type": "string",
             "maxLength": 1000,
-            "description": "Opcional; un comentario en blanco se guarda como null."
+            "description": "Optional; a blank comment is stored as null."
           },
           "dealId": {
             "type": "string",
             "format": "uuid",
-            "description": "Acuerdo completado que se reseña, también uno anterior de la conversación. Sin él, solo procede si la conversación tiene un único acuerdo."
+            "description": "Completed deal being reviewed, which may be an earlier one in the conversation. Without it, the review proceeds only when the conversation has a single deal."
           }
         }
       },
@@ -445,14 +455,14 @@
         "properties": {
           "message": {
             "type": "string",
-            "description": "Texto para mostrar al estudiante."
+            "description": "Text to show the student."
           },
           "code": {
             "type": "string",
-            "description": "Clave estable del error, por ejemplo deal.terms_changed. Los clientes deciden con ella, no con el texto."
+            "description": "Stable error key, for example deal.terms_changed. Clients decide with it, not with the text."
           }
         },
-        "description": "Errores de negocio o proveedor manejados por la API. Los rechazos de CORS y de la capa HTTP pueden tener un cuerpo distinto."
+        "description": "Business or provider errors handled by the API. CORS and HTTP-layer rejections may have a different body."
       },
       "ChallengeResponse": {
         "type": "object",
@@ -476,7 +486,7 @@
           "token": {
             "type": "string",
             "minLength": 1,
-            "description": "Token opaco; guardar en almacenamiento seguro del dispositivo."
+            "description": "Opaque token; keep it in the device's secure storage."
           }
         },
         "additionalProperties": false
@@ -490,7 +500,7 @@
             "$ref": "#/components/schemas/MobileSession"
           }
         ],
-        "description": "Con X-UPCX-Client=web devuelve message y Set-Cookie; con mobile devuelve token."
+        "description": "With X-UPCX-Client=web it returns message and Set-Cookie; with mobile it returns token."
       },
       "AuthProfile": {
         "type": "object",
@@ -631,7 +641,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Fotos en orden; la primera es la portada (image_id)."
+            "description": "Photos in order; the first is the cover (image_id)."
           },
           "status": {
             "type": "string",
@@ -665,14 +675,14 @@
           },
           "is_favorite": {
             "type": "boolean",
-            "description": "Indica si el estudiante autenticado guardó este aviso."
+            "description": "Whether the signed-in student saved this listing."
           },
           "under_review": {
             "type": "boolean",
-            "description": "Visible solo al propietario. Indica reportes abiertos o en revisión; no cambia la disponibilidad y se omite para otros estudiantes."
+            "description": "Visible to the owner only. Signals open or in-review reports; it does not change availability and is omitted for other students."
           }
         },
-        "description": "Respuesta de publicación. La URL de la foto es /api/images/{image_id}."
+        "description": "Publication response. The photo URL is /api/images/{image_id}."
       },
       "ListingWithSeller": {
         "type": "object",
@@ -758,7 +768,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Fotos en orden; la primera es la portada (image_id)."
+            "description": "Photos in order; the first is the cover (image_id)."
           },
           "status": {
             "type": "string",
@@ -795,11 +805,11 @@
           },
           "is_favorite": {
             "type": "boolean",
-            "description": "Indica si el estudiante autenticado guardó este aviso."
+            "description": "Whether the signed-in student saved this listing."
           },
           "under_review": {
             "type": "boolean",
-            "description": "Visible solo al propietario. Indica reportes abiertos o en revisión; no cambia la disponibilidad y se omite para otros estudiantes."
+            "description": "Visible to the owner only. Signals open or in-review reports; it does not change availability and is omitted for other students."
           }
         }
       },
@@ -899,7 +909,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Fotos en orden; la primera es la portada (image_id)."
+            "description": "Photos in order; the first is the cover (image_id)."
           },
           "status": {
             "type": "string",
@@ -929,11 +939,11 @@
           },
           "is_favorite": {
             "type": "boolean",
-            "description": "Indica si el estudiante autenticado guardó este aviso."
+            "description": "Whether the signed-in student saved this listing."
           },
           "under_review": {
             "type": "boolean",
-            "description": "Visible solo al propietario. Indica reportes abiertos o en revisión; no cambia la disponibilidad y se omite para otros estudiantes."
+            "description": "Visible to the owner only. Signals open or in-review reports; it does not change availability and is omitted for other students."
           }
         }
       },
@@ -968,7 +978,7 @@
             "format": "date-time"
           }
         },
-        "description": "Respuesta al abrir o recuperar una conversación del aviso disponible."
+        "description": "Response when opening or recovering a conversation about an available listing."
       },
       "ConversationSummary": {
         "type": "object",
@@ -1019,7 +1029,7 @@
             "type": "string",
             "nullable": true,
             "maxLength": 2000,
-            "description": "Contenido del último mensaje, o null si no hay mensajes."
+            "description": "Content of the latest message, or null when there are none."
           },
           "last_message_at": {
             "type": "string",
@@ -1029,7 +1039,7 @@
           "unread_count": {
             "type": "integer",
             "minimum": 0,
-            "description": "Mensajes de la contraparte posteriores a la última lectura del estudiante."
+            "description": "Counterpart messages after the student's last read."
           }
         }
       },
@@ -1068,7 +1078,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Clave de reintento enviada por el cliente; null para mensajes sin clave."
+            "description": "Retry key sent by the client; null for messages without one."
           }
         }
       },
@@ -1146,18 +1156,18 @@
               "cancelled",
               "no_show"
             ],
-            "description": "cancelled y no_show cierran el acuerdo sin entrega: queda en deal_history y la conversación admite otra propuesta."
+            "description": "cancelled and no_show close the deal without a delivery: it stays in deal_history and the conversation accepts another proposal. The system also cancels an agreed deal nobody confirmed a week after its meeting; its last event is then expired."
           },
           "proposer_id": {
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Autor de la propuesta original. Se conserva al reprogramar. Nulo para acuerdos históricos cuya autoría no quedó registrada."
+            "description": "Author of the original proposal. Kept when rescheduling. Null for historical deals whose author was not recorded."
           },
           "revision": {
             "type": "integer",
             "minimum": 1,
-            "description": "Sube con cada reprogramación."
+            "description": "Increases with every reschedule."
           },
           "created_at": {
             "type": "string",
@@ -1166,25 +1176,25 @@
           "updated_at": {
             "type": "string",
             "format": "date-time",
-            "description": "Último paso sobre el acuerdo."
+            "description": "Time of the latest step on the deal."
           },
           "holds_reservation": {
             "type": "boolean",
-            "description": "true si este acuerdo tiene reservado el aviso. Una oferta continua nunca se reserva."
+            "description": "true when this deal holds the listing's reservation. A continuous offer is never reserved."
           },
           "events": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DealEvent"
             },
-            "description": "Pasos del acuerdo en orden cronológico."
+            "description": "The deal's steps in chronological order."
           },
           "reviews": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReviewRecord"
             },
-            "description": "Reseñas de este acuerdo."
+            "description": "Reviews of this deal."
           }
         }
       },
@@ -1262,18 +1272,18 @@
               "cancelled",
               "no_show"
             ],
-            "description": "cancelled y no_show cierran el acuerdo sin entrega: queda en deal_history y la conversación admite otra propuesta."
+            "description": "cancelled and no_show close the deal without a delivery: it stays in deal_history and the conversation accepts another proposal. The system also cancels an agreed deal nobody confirmed a week after its meeting; its last event is then expired."
           },
           "proposer_id": {
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Autor de la propuesta original. Se conserva al reprogramar. Nulo para acuerdos históricos cuya autoría no quedó registrada."
+            "description": "Author of the original proposal. Kept when rescheduling. Null for historical deals whose author was not recorded."
           },
           "revision": {
             "type": "integer",
             "minimum": 1,
-            "description": "Sube con cada reprogramación."
+            "description": "Increases with every reschedule."
           },
           "created_at": {
             "type": "string",
@@ -1282,29 +1292,29 @@
           "updated_at": {
             "type": "string",
             "format": "date-time",
-            "description": "Último paso sobre el acuerdo."
+            "description": "Time of the latest step on the deal."
           },
           "holds_reservation": {
             "type": "boolean",
-            "description": "true si este acuerdo tiene reservado el aviso. Una oferta continua nunca se reserva."
+            "description": "true when this deal holds the listing's reservation. A continuous offer is never reserved."
           },
           "events": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DealEvent"
             },
-            "description": "Pasos del acuerdo en orden cronológico."
+            "description": "The deal's steps in chronological order."
           },
           "reviews": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReviewRecord"
             },
-            "description": "Reseñas de este acuerdo."
+            "description": "Reviews of this deal."
           }
         },
         "nullable": true,
-        "description": "El acuerdo más reciente de la conversación, o null si todavía no tiene. Los anteriores están en deal_history."
+        "description": "The conversation's latest deal, or null when it has none yet. Earlier ones are in deal_history."
       },
       "ReviewRecord": {
         "type": "object",
@@ -1338,7 +1348,7 @@
             "type": "string",
             "maxLength": 1000,
             "nullable": true,
-            "description": "null si la reseña es solo de estrellas."
+            "description": "null when the review is stars only."
           },
           "created_at": {
             "type": "string",
@@ -1374,7 +1384,7 @@
             "type": "string",
             "maxLength": 1000,
             "nullable": true,
-            "description": "null si la reseña es solo de estrellas."
+            "description": "null when the review is stars only."
           },
           "created_at": {
             "type": "string",
@@ -1412,7 +1422,7 @@
           "campus": {
             "type": "string",
             "nullable": true,
-            "description": "Campus declarado; null si el estudiante no lo indicó."
+            "description": "Declared campus; null when the student did not set one."
           },
           "career": {
             "type": "string",
@@ -1426,29 +1436,29 @@
             "type": "number",
             "minimum": 0,
             "maximum": 5,
-            "description": "Promedio de la reseña más reciente de cada autor; 0 si no hay reseñas."
+            "description": "Average of each author's latest review; 0 when there are no reviews."
           },
           "review_count": {
             "type": "integer",
             "minimum": 0,
-            "description": "Autores distintos que reseñaron al estudiante."
+            "description": "Distinct authors who reviewed the student."
           },
           "sales_count": {
             "type": "integer",
             "minimum": 0,
-            "description": "Acuerdos completados en los que el estudiante fue vendedor."
+            "description": "Completed deals in which the student was the seller."
           },
           "no_show_declarations": {
             "type": "integer",
             "minimum": 0,
-            "description": "Acuerdos que la contraparte cerró declarando que el estudiante no llegó al encuentro. Es una declaración, no una sanción."
+            "description": "Deals the counterpart closed by declaring the student did not show up to the meeting. It is a declaration, not a penalty."
           },
           "reviews": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PublicReview"
             },
-            "description": "La reseña más reciente de cada autor, de la más nueva a la más antigua."
+            "description": "Each author's latest review, newest first."
           },
           "rating_breakdown": {
             "type": "object",
@@ -1459,7 +1469,7 @@
               "4",
               "5"
             ],
-            "description": "Reseñas recibidas por estrellas, la más reciente de cada autor; claves \"1\" a \"5\".",
+            "description": "Reviews received per star count, counting each author's latest review; keys \"1\" to \"5\".",
             "properties": {
               "1": {
                 "type": "integer",
@@ -1486,7 +1496,7 @@
           "active_listings_count": {
             "type": "integer",
             "minimum": 0,
-            "description": "Avisos del estudiante con estado available o reserved, antes de paginar."
+            "description": "The student's listings with status available or reserved, before pagination."
           }
         }
       },
@@ -1566,7 +1576,7 @@
           },
           "continuous": {
             "type": "boolean",
-            "description": "Oferta continua: sus acuerdos no reservan ni venden el aviso, y el mismo comprador puede coordinar otra compra después de completar la anterior."
+            "description": "Continuous offer: its deals neither reserve nor sell the listing, and the same buyer can arrange another purchase after completing the previous one."
           },
           "seller_name": {
             "type": "string"
@@ -1588,14 +1598,14 @@
             "items": {
               "$ref": "#/components/schemas/DealRecord"
             },
-            "description": "Todos los acuerdos de la conversación, del más reciente al más antiguo; el primero es deal."
+            "description": "Every deal in the conversation, newest first; the first one is deal."
           },
           "reviews": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReviewRecord"
             },
-            "description": "Reseñas del acuerdo actual (deal); las de acuerdos anteriores están en deal_history."
+            "description": "Reviews of the current deal (deal); those of earlier deals are in deal_history."
           }
         }
       },
@@ -1612,7 +1622,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Ruta relativa de la imagen pública, /api/images/{id}."
+            "description": "Relative path of the public image, /api/images/{id}."
           }
         }
       },
@@ -1659,7 +1669,7 @@
           },
           "image_url": {
             "type": "string",
-            "description": "Ruta privada /api/payment-evidences/{id}/image; exige la sesión de un participante."
+            "description": "Private path /api/payment-evidences/{id}/image; requires a participant's session."
           },
           "created_at": {
             "type": "string",
@@ -1674,7 +1684,7 @@
               null
             ],
             "nullable": true,
-            "description": "Medio declarado por quien pagó."
+            "description": "Method declared by the payer."
           },
           "amount": {
             "type": "number",
@@ -1682,13 +1692,13 @@
             "maximum": 99999999.99,
             "multipleOf": 0.01,
             "nullable": true,
-            "description": "Importe declarado en soles."
+            "description": "Amount declared in soles."
           },
           "reference": {
             "type": "string",
             "pattern": "^[A-Za-z0-9]{1,4}$",
             "nullable": true,
-            "description": "Últimos caracteres del número de operación."
+            "description": "Last characters of the transaction number."
           },
           "status": {
             "type": "string",
@@ -1697,13 +1707,13 @@
               "received",
               "disputed"
             ],
-            "description": "sent hasta que la contraparte responde; received o disputed según lo que ella declara."
+            "description": "sent until the counterpart answers; then received or disputed, as the counterpart declares."
           },
           "reviewed_by": {
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Contraparte que respondió."
+            "description": "Counterpart who answered."
           },
           "reviewed_at": {
             "type": "string",
@@ -1714,22 +1724,22 @@
             "type": "string",
             "maxLength": 300,
             "nullable": true,
-            "description": "Motivo de la discrepancia, si se indicó."
+            "description": "Reason for the discrepancy, if one was given."
           },
           "replaces_id": {
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Comprobante que este corrige."
+            "description": "Receipt this one corrects."
           },
           "replaced_by": {
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Corrección que reemplaza a este comprobante."
+            "description": "Correction that replaces this receipt."
           }
         },
-        "description": "Archivo opcional aportado por un participante, con lo que declara sobre la transferencia y la respuesta de la contraparte. No acredita, verifica ni procesa pagos."
+        "description": "Optional file a participant provides, with what they declare about the transfer and the counterpart's answer. It neither proves, verifies nor processes payments."
       },
       "OpenApiDocument": {
         "type": "object",
@@ -1818,7 +1828,7 @@
             }
           }
         },
-        "description": "Documento OpenAPI publicado por la API, generado desde la misma fuente de contrato incluida en el artefacto."
+        "description": "OpenAPI document published by the API, served from the same contract file packaged in the build."
       },
       "StatusInput": {
         "type": "object",
@@ -1833,7 +1843,7 @@
               "paused",
               "sold"
             ],
-            "description": "Disponible, pausado o vendido. Pausar y reactivar no aplica a avisos reservados, vendidos o retirados. Una oferta continua no admite sold."
+            "description": "Available, paused or sold. Pausing and reactivating do not apply to reserved, sold or withdrawn listings. A continuous offer does not accept sold."
           }
         }
       },
@@ -1889,7 +1899,7 @@
           },
           "reviewed": {
             "type": "boolean",
-            "description": "true si el estudiante ya dejó su reseña de esta entrega."
+            "description": "true when the student already reviewed this delivery."
           }
         }
       },
@@ -1899,10 +1909,10 @@
           "dealId": {
             "type": "string",
             "format": "uuid",
-            "description": "Acuerdo que muestra la pantalla. Sin él, el paso solo procede si la conversación tiene un único acuerdo; con varios responde 409 deal.id_required."
+            "description": "Deal the screen shows. Without it, the step proceeds only when the conversation has a single deal; with several it answers 409 deal.id_required."
           }
         },
-        "description": "Acuerdo sobre el que actúa un paso."
+        "description": "Deal a step acts on."
       },
       "DealRevision": {
         "allOf": [
@@ -1913,7 +1923,7 @@
             "$ref": "#/components/schemas/DealStep"
           }
         ],
-        "description": "Nuevas condiciones del acuerdo que se reprograma."
+        "description": "New terms of the deal being rescheduled."
       },
       "DealAcceptance": {
         "allOf": [
@@ -1926,7 +1936,7 @@
               "revision": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "Revisión de las condiciones que muestra la pantalla. Si el acuerdo se reprogramó después, responde 409 deal.terms_changed."
+                "description": "Revision of the terms the screen shows. If the deal was rescheduled since, the API answers 409 deal.terms_changed."
               }
             }
           }
@@ -1943,7 +1953,7 @@
               "reason": {
                 "type": "string",
                 "maxLength": 300,
-                "description": "Motivo opcional, visible para la contraparte en los pasos del acuerdo."
+                "description": "Optional reason, visible to the counterpart in the deal's steps."
               }
             }
           }
@@ -1955,7 +1965,7 @@
           "note": {
             "type": "string",
             "maxLength": 300,
-            "description": "Qué no coincide, para quien envió el comprobante."
+            "description": "What does not match, for whoever sent the receipt."
           }
         }
       },
@@ -1981,7 +1991,8 @@
           "actor_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Participante que dio el paso."
+            "nullable": true,
+            "description": "Participant who took the step; null for expired, which the system takes."
           },
           "type": {
             "type": "string",
@@ -1991,21 +2002,22 @@
               "accepted",
               "confirmed",
               "cancelled",
-              "no_show_reported"
+              "no_show_reported",
+              "expired"
             ]
           },
           "reason": {
             "type": "string",
             "maxLength": 300,
             "nullable": true,
-            "description": "Motivo de una cancelación, si se indicó."
+            "description": "Reason for a cancellation, if one was given."
           },
           "created_at": {
             "type": "string",
             "format": "date-time"
           }
         },
-        "description": "Un paso de un participante sobre el acuerdo. Los acuerdos anteriores a 0.4.0 registran solo los pasos posteriores."
+        "description": "A step on the deal. Participants take every step except expired, which the system records when it cancels an agreed deal nobody confirmed a week after its meeting. Deals from before 0.4.0 record only later steps."
       },
       "Notification": {
         "type": "object",
@@ -2037,7 +2049,8 @@
               "payment_evidence_received",
               "payment_evidence_disputed",
               "deal_completed",
-              "review_received"
+              "review_received",
+              "deal_expired"
             ]
           },
           "deal_id": {
@@ -2073,7 +2086,7 @@
             "format": "date-time"
           }
         },
-        "description": "Aviso propio persistido junto con la acción de dominio. Los mensajes de chat se cuentan como no leídos y no generan avisos."
+        "description": "The student's own notification, stored together with the domain step. Chat messages count as unread and create no notification. deal_expired has no actor: the system cancelled an agreed deal nobody confirmed a week after its meeting."
       },
       "ReadNotifications": {
         "type": "object",
@@ -2084,7 +2097,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Identificadores propios que se marcan como leídos. Sin ids se marcan todos los avisos propios; una lista vacía no cambia nada. Los identificadores ajenos no se modifican.",
+            "description": "Own ids to mark as read. Without ids every own notification is marked; an empty list changes nothing. Other students' ids are left untouched.",
             "maxItems": 100,
             "nullable": true
           }
@@ -2111,7 +2124,7 @@
             "minimum": 0
           }
         },
-        "description": "Conteos exactos del estudiante autenticado, sin depender de una página de resultados. Las conversaciones no leídas tienen al menos un mensaje de la contraparte pendiente de lectura."
+        "description": "Exact counts for the signed-in student, independent of any results page. Unread conversations have at least one unread counterpart message."
       },
       "ReportInput": {
         "type": "object",
@@ -2135,7 +2148,7 @@
             "maxLength": 1000
           }
         },
-        "description": "Reporte de un aviso ajeno visible. El motivo es obligatorio; una explicación en blanco se guarda como null."
+        "description": "Report on another student's visible listing. The reason is required; a blank explanation is stored as null."
       },
       "ReportReceipt": {
         "type": "object",
@@ -2203,7 +2216,7 @@
             "maxLength": 2000
           }
         },
-        "description": "Los campos deben contener texto, no solo espacios. Se requiere sesión de estudiante verificado; no es el formulario de visitante de US50."
+        "description": "Fields must contain text, not only spaces. Requires a verified student's session; it is not the visitor form of US50."
       },
       "SupportTicket": {
         "type": "object",
@@ -2290,7 +2303,7 @@
     },
     "responses": {
       "Error400": {
-        "description": "Campos o estado de entrada inválidos; los errores de negocio usan message y code.",
+        "description": "Invalid fields or input state; business errors use message and code.",
         "content": {
           "application/json": {
             "schema": {
@@ -2300,7 +2313,7 @@
         }
       },
       "Error401": {
-        "description": "Sesión ausente, vencida o credenciales rechazadas.",
+        "description": "Missing or expired session, or rejected credentials.",
         "content": {
           "application/json": {
             "schema": {
@@ -2310,7 +2323,7 @@
         }
       },
       "Error404": {
-        "description": "Recurso no encontrado o no visible para esta cuenta.",
+        "description": "Resource not found or not visible to this account.",
         "content": {
           "application/json": {
             "schema": {
@@ -2320,7 +2333,7 @@
         }
       },
       "Error409": {
-        "description": "Conflicto con el estado actual del recurso.",
+        "description": "Conflict with the resource's current state.",
         "content": {
           "application/json": {
             "schema": {
@@ -2330,10 +2343,10 @@
         }
       },
       "Error413": {
-        "description": "Archivo o solicitud supera el tamaño permitido. Este rechazo puede ocurrir en la capa multipart antes del controlador y devolver un cuerpo HTTP distinto de {message, code}."
+        "description": "The file or request exceeds the allowed size. This rejection may happen in the multipart layer before the controller and return an HTTP body other than {message, code}."
       },
       "Error429": {
-        "description": "Demasiados intentos; respetar el enfriamiento indicado.",
+        "description": "Too many attempts; wait for the indicated cooldown.",
         "content": {
           "application/json": {
             "schema": {
@@ -2343,7 +2356,7 @@
         },
         "headers": {
           "Retry-After": {
-            "description": "Segundos que faltan para volver a intentar la solicitud.",
+            "description": "Seconds left before the request can be retried.",
             "schema": {
               "type": "integer",
               "minimum": 1
@@ -2352,7 +2365,7 @@
         }
       },
       "Error503": {
-        "description": "Proveedor de correo o almacenamiento temporalmente no disponible; mensaje sanitizado.",
+        "description": "Mail or storage provider temporarily unavailable; sanitized message.",
         "content": {
           "application/json": {
             "schema": {
@@ -2362,19 +2375,20 @@
         }
       },
       "Error403": {
-        "description": "Cuenta sin permiso, encabezado X-UPCX-Client ausente/inválido o CORS rechazado. Los rechazos de la capa HTTP/CORS pueden devolver texto u otro cuerpo."
+        "description": "Account without permission, missing or invalid X-UPCX-Client header, or CORS rejection. HTTP/CORS-layer rejections may return text or another body."
       }
     }
   },
   "paths": {
     "/auth/register": {
       "post": {
-        "summary": "Registrar cuenta y enviar código",
-        "description": "Envía un código al correo. El nombre y la contraseña quedan en este desafío y solo se aplican al completarlo. Una cuenta sin verificar puede registrarse de nuevo (un envío por minuto); 409 solo si la cuenta ya está verificada.",
+        "summary": "Register an account and send a code",
+        "description": "Emails a code. The name and password stay in this challenge and apply only when it is completed. An unverified account can register again (one email per minute); 409 only when the account is already verified.",
         "operationId": "post_auth_register",
+        "tags": ["Access"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2419,11 +2433,12 @@
     },
     "/auth/login": {
       "post": {
-        "summary": "Iniciar sesión web o móvil",
+        "summary": "Sign in on web or mobile",
         "operationId": "post_auth_login",
+        "tags": ["Access"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2433,7 +2448,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Solo cliente web: upcx_session; HttpOnly; Secure en producción; SameSite=Lax; Path=/api; duración 12 horas.",
+                "description": "Web client only: upcx_session; HttpOnly; Secure in production; SameSite=Lax; Path=/api; lasts 12 hours.",
                 "schema": {
                   "type": "string"
                 }
@@ -2473,12 +2488,13 @@
     },
     "/auth/code": {
       "post": {
-        "summary": "Solicitar código de acceso por correo",
+        "summary": "Request a sign-in code by email",
         "operationId": "post_auth_code",
-        "description": "Crea la cuenta si no existe, sin contraseña, y envía un código de 6 dígitos válido 10 minutos. Solo acepta correos @upc.edu.pe. Un envío por minuto por cuenta.",
+        "tags": ["Access"],
+        "description": "Creates the account without a password when it does not exist, and emails a 6-digit code valid for 10 minutes. Accepts @upc.edu.pe addresses only. One email per minute per account.",
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2517,12 +2533,13 @@
     },
     "/auth/code/verify": {
       "post": {
-        "summary": "Entrar con el código enviado por correo",
+        "summary": "Sign in with the emailed code",
         "operationId": "post_auth_code_verify",
-        "description": "Verifica el código (5 intentos) y abre la sesión. Con X-UPCX-Client=mobile devuelve token; con web devuelve Set-Cookie.",
+        "tags": ["Access"],
+        "description": "Checks the code (5 attempts) and opens the session. With X-UPCX-Client=mobile it returns token; with web it returns Set-Cookie.",
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2532,7 +2549,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Solo cliente web: upcx_session; HttpOnly; Secure en producción; SameSite=Lax; Path=/api; duración 12 horas.",
+                "description": "Web client only: upcx_session; HttpOnly; Secure in production; SameSite=Lax; Path=/api; lasts 12 hours.",
                 "schema": {
                   "type": "string"
                 }
@@ -2569,12 +2586,13 @@
     },
     "/auth/verify": {
       "post": {
-        "summary": "Verificar correo institucional",
-        "description": "Si el desafío es el del registro, aplica su nombre y contraseña. Con un código reenviado sin ese desafío, la cuenta queda verificada sin contraseña: créala con la recuperación o entra con un código desde la app.",
+        "summary": "Verify the institutional email",
+        "description": "When the challenge is the sign-up one, applies its name and password. With a code resent without that challenge, the account is verified without a password: set one through recovery or sign in with a code from the app.",
         "operationId": "post_auth_verify",
+        "tags": ["Access"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2613,11 +2631,12 @@
     },
     "/auth/resend": {
       "post": {
-        "summary": "Reenviar código de verificación",
+        "summary": "Resend the verification code",
         "operationId": "post_auth_resend",
+        "tags": ["Access"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2659,11 +2678,12 @@
     },
     "/auth/forgot": {
       "post": {
-        "summary": "Solicitar código de recuperación",
+        "summary": "Request a recovery code",
         "operationId": "post_auth_forgot",
+        "tags": ["Access"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2705,12 +2725,13 @@
     },
     "/auth/reset": {
       "post": {
-        "summary": "Restablecer contraseña y revocar sesiones",
-        "description": "El código prueba que el correo es tuyo: si la cuenta no estaba verificada, también la verifica.",
+        "summary": "Reset the password and revoke sessions",
+        "description": "The code proves the email is yours: an unverified account is verified as well.",
         "operationId": "post_auth_reset",
+        "tags": ["Access"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2749,11 +2770,12 @@
     },
     "/auth/me": {
       "get": {
-        "summary": "Consultar cuenta autenticada",
+        "summary": "Get the signed-in account",
         "operationId": "get_auth_me",
+        "tags": ["Access"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2774,11 +2796,12 @@
     },
     "/auth/logout": {
       "post": {
-        "summary": "Revocar sesión recibida",
+        "summary": "Revoke the received session",
         "operationId": "post_auth_logout",
+        "tags": ["Access"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2788,7 +2811,7 @@
             },
             "headers": {
               "Set-Cookie": {
-                "description": "Expira upcx_session con Max-Age=0.",
+                "description": "Expires upcx_session with Max-Age=0.",
                 "schema": {
                   "type": "string"
                 }
@@ -2805,17 +2828,18 @@
           }
         ],
         "security": [],
-        "description": "Idempotente aunque no se reciba una sesión. Borra la cookie web."
+        "description": "Idempotent even when no session is received. Clears the web cookie."
       }
     },
     "/meta": {
       "get": {
-        "summary": "Consultar catálogos y puntos de encuentro sugeridos",
+        "summary": "Get catalogs and suggested meeting points",
         "operationId": "get_meta",
-        "description": "Público. Los puntos de encuentro son atajos para el formulario, no lugares oficiales.",
+        "tags": ["Service"],
+        "description": "Public. Meeting points are form shortcuts, not official places.",
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2831,11 +2855,12 @@
     },
     "/listings": {
       "get": {
-        "summary": "Buscar avisos no retirados",
+        "summary": "Search listings that are not withdrawn",
         "operationId": "get_listings",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2848,7 +2873,7 @@
             },
             "headers": {
               "X-Total-Count": {
-                "description": "Total de avisos activos que cumplen los filtros, sin considerar la paginación.",
+                "description": "Total active listings matching the filters, regardless of pagination.",
                 "schema": {
                   "type": "integer",
                   "minimum": 0
@@ -2970,17 +2995,18 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Filtra los avisos activos por su vendedor."
+            "description": "Filters active listings by their seller."
           }
         ],
-        "description": "El catálogo activo incluye available y reserved; excluye sold y withdrawn. Los avisos vendidos permanecen accesibles en su detalle, favoritos e historial del propietario."
+        "description": "The active catalog includes available and reserved; it excludes sold and withdrawn. Sold listings stay reachable through their detail, favorites and the owner's history."
       },
       "post": {
-        "summary": "Publicar aviso con imagen propia",
+        "summary": "Publish a listing with your own image",
         "operationId": "post_listings",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3021,11 +3047,12 @@
     },
     "/listings/{id}": {
       "get": {
-        "summary": "Consultar detalle de aviso",
+        "summary": "Get a listing's detail",
         "operationId": "get_listing",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3049,14 +3076,15 @@
             "$ref": "#/components/parameters/Id"
           }
         ],
-        "description": "Un aviso retirado solo es visible para su dueño."
+        "description": "A withdrawn listing is visible to its owner only."
       },
       "put": {
-        "summary": "Editar aviso propio disponible",
+        "summary": "Edit your own available listing",
         "operationId": "put_listing",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3099,14 +3127,15 @@
             }
           }
         },
-        "description": "Reemplaza los campos editables del aviso. Requiere de 1 a 5 fotos públicas propias (la primera es la portada) y ausencia de acuerdos proposed/agreed. No permite avisos reservados, vendidos o retirados."
+        "description": "Replaces the listing's editable fields. Requires 1 to 5 of your own public photos (the first is the cover) and no proposed/agreed deals. Not allowed for reserved, sold or withdrawn listings."
       },
       "delete": {
-        "summary": "Retirar aviso propio",
+        "summary": "Withdraw your own listing",
         "operationId": "delete_listing",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3136,16 +3165,17 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Retiro lógico idempotente: conserva datos e historial y asigna status=withdrawn. Rechaza avisos reservados, vendidos o con acuerdos proposed/agreed."
+        "description": "Idempotent soft withdrawal: keeps data and history and sets status=withdrawn. Rejects reserved or sold listings and listings with proposed/agreed deals."
       }
     },
     "/listings/{id}/status": {
       "put": {
-        "summary": "Cambiar estado del aviso propio",
+        "summary": "Change your own listing's status",
         "operationId": "put_listing_status",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3188,16 +3218,17 @@
             }
           }
         },
-        "description": "Pausa o reactiva un aviso disponible o pausado, o lo marca como vendido. No aplica con acuerdos proposed o agreed, ni a avisos reservados o retirados. Una oferta continua no se marca como vendida (409 listing.continuous_not_sold)."
+        "description": "Pauses or reactivates an available or paused listing, or marks it as sold. Not allowed with proposed or agreed deals, nor for reserved or withdrawn listings. A continuous offer cannot be marked as sold (409 listing.continuous_not_sold)."
       }
     },
     "/me/listings": {
       "get": {
-        "summary": "Consultar publicaciones propias",
+        "summary": "List your own listings",
         "operationId": "get_my_listings",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3210,7 +3241,7 @@
             },
             "headers": {
               "X-Total-Count": {
-                "description": "Total de registros propios que cumplen los filtros, sin considerar limit y offset.",
+                "description": "Total own records matching the filters, regardless of limit and offset.",
                 "schema": {
                   "type": "integer",
                   "minimum": 0
@@ -3249,19 +3280,20 @@
                 "withdrawn"
               ]
             },
-            "description": "Sin estado devuelve todas las publicaciones propias."
+            "description": "Without a status it returns all your listings."
           }
         ],
-        "description": "Incluye avisos retirados, reservados y vendidos."
+        "description": "Includes withdrawn, reserved and sold listings."
       }
     },
     "/me/favorites": {
       "get": {
-        "summary": "Consultar favoritos propios",
+        "summary": "List your favorites",
         "operationId": "get_my_favorites",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3274,7 +3306,7 @@
             },
             "headers": {
               "X-Total-Count": {
-                "description": "Total de registros propios que cumplen los filtros, sin considerar limit y offset.",
+                "description": "Total own records matching the filters, regardless of limit and offset.",
                 "schema": {
                   "type": "integer",
                   "minimum": 0
@@ -3300,16 +3332,17 @@
             "$ref": "#/components/parameters/Offset"
           }
         ],
-        "description": "Omite avisos retirados; conserva los demás estados."
+        "description": "Leaves out withdrawn listings; keeps every other status."
       }
     },
     "/me/favorites/{id}": {
       "put": {
-        "summary": "Guardar aviso en favoritos",
+        "summary": "Save a listing to favorites",
         "operationId": "put_my_favorite",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3339,14 +3372,15 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Idempotente. Un aviso retirado no se puede guardar."
+        "description": "Idempotent. A withdrawn listing cannot be saved."
       },
       "delete": {
-        "summary": "Quitar aviso de favoritos",
+        "summary": "Remove a listing from favorites",
         "operationId": "delete_my_favorite",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3370,16 +3404,17 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Idempotente aunque el favorito o el aviso no exista."
+        "description": "Idempotent even when the favorite or the listing does not exist."
       }
     },
     "/me/history": {
       "get": {
-        "summary": "Historial de acuerdos completados",
+        "summary": "History of completed deals",
         "operationId": "get_me_history",
+        "tags": ["Profile"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3411,7 +3446,7 @@
               ],
               "default": "buying"
             },
-            "description": "Compras (buying) o ventas (selling)."
+            "description": "Purchases (buying) or sales (selling)."
           },
           {
             "$ref": "#/components/parameters/Limit"
@@ -3423,17 +3458,18 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Acuerdos completados del estudiante, del más reciente al más antiguo. Cada compra de una oferta continua aparece por separado."
+        "description": "The student's completed deals, newest first. Each purchase of a continuous offer appears separately."
       }
     },
     "/me/profile": {
       "put": {
-        "summary": "Editar perfil propio",
+        "summary": "Edit your profile",
         "operationId": "put_me_profile",
-        "description": "Actualiza nombre, campus, carrera, ciclo, idioma y teléfono de cobro. El correo no es editable.",
+        "tags": ["Profile"],
+        "description": "Updates name, campus, major, term, language and payment phone. The email cannot be edited.",
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3471,11 +3507,12 @@
     },
     "/students/{id}": {
       "get": {
-        "summary": "Consultar perfil y reputación de estudiante",
+        "summary": "Get a student's profile and reputation",
         "operationId": "get_student_profile",
+        "tags": ["Profile"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3508,16 +3545,17 @@
             "$ref": "#/components/parameters/Offset"
           }
         ],
-        "description": "Visible para usuarios autenticados; no expone correo ni identificadores de acuerdos. limit y offset paginan reviews; reviews, rating, review_count y rating_breakdown consideran la reseña más reciente de cada autor, para que las compras repetidas no inflen el promedio."
+        "description": "Visible to signed-in users; exposes neither the email nor deal ids. limit and offset paginate reviews; reviews, rating, review_count and rating_breakdown count each author's latest review, so repeated purchases do not inflate the average."
       }
     },
     "/listings/{id}/contact": {
       "post": {
-        "summary": "Abrir conversación con vendedor",
+        "summary": "Open a conversation with the seller",
         "operationId": "post_listings_id_contact",
+        "tags": ["Conversations"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3550,16 +3588,17 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Solo avisos disponibles. Conserva una conversación por aviso y comprador."
+        "description": "Available listings only. Keeps one conversation per listing and buyer."
       }
     },
     "/conversations": {
       "get": {
-        "summary": "Consultar conversaciones propias por actividad reciente",
+        "summary": "List your conversations by recent activity",
         "operationId": "get_conversations",
+        "tags": ["Conversations"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3572,7 +3611,7 @@
             },
             "headers": {
               "X-Total-Count": {
-                "description": "Total de registros propios que cumplen los filtros, sin considerar limit y offset.",
+                "description": "Total own records matching the filters, regardless of limit and offset.",
                 "schema": {
                   "type": "integer",
                   "minimum": 0
@@ -3605,7 +3644,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Filtra los hilos propios de este aviso."
+            "description": "Filters your threads about this listing."
           },
           {
             "in": "query",
@@ -3615,18 +3654,19 @@
               "type": "boolean",
               "default": false
             },
-            "description": "true devuelve solo hilos con mensajes pendientes de la contraparte."
+            "description": "true returns only threads with unread counterpart messages."
           }
         ]
       }
     },
     "/conversations/{id}": {
       "get": {
-        "summary": "Consultar mensajes, acuerdos y reseñas",
+        "summary": "Get messages, deals and reviews",
         "operationId": "get_conversations_id",
+        "tags": ["Conversations"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3660,19 +3700,20 @@
               "type": "boolean",
               "default": true
             },
-            "description": "false conserva los metadatos, acuerdos y reseñas y devuelve messages vacío para el polling incremental."
+            "description": "false keeps the metadata, deals and reviews and returns an empty messages list for incremental polling."
           }
         ],
-        "description": "Solo participantes. Devuelve hasta los últimos 200 mensajes en orden cronológico, el acuerdo actual o null y el historial de acuerdos de la conversación. include_messages=false devuelve messages: [] sin descargar el historial del chat."
+        "description": "Participants only. Returns up to the latest 200 messages in chronological order, the current deal or null, and the conversation's deal history. include_messages=false returns messages: [] without downloading the chat history."
       }
     },
     "/conversations/{id}/read": {
       "post": {
-        "summary": "Marcar conversación como leída",
+        "summary": "Mark a conversation as read",
         "operationId": "post_conversation_read",
+        "tags": ["Conversations"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3699,16 +3740,17 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Guarda el momento de lectura del estudiante. Los mensajes anteriores dejan de contarse como no leídos."
+        "description": "Stores when the student read it. Earlier messages stop counting as unread."
       }
     },
     "/conversations/{id}/messages": {
       "post": {
-        "summary": "Enviar mensaje como participante",
+        "summary": "Send a message as a participant",
         "operationId": "post_conversations_id_messages",
+        "tags": ["Conversations"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3754,11 +3796,12 @@
             }
           }
         },
-        "description": "clientId es opcional. La clave se limita al emisor y a la conversación: el reintento con el mismo contenido no duplica el mensaje ni su actividad; reutilizarla con otro contenido responde 409. Presupuesto por estudiante de 60 solicitudes por minuto por defecto, compartido entre hilos y sesiones."
+        "description": "clientId is optional. The key is scoped to the sender and the conversation: a retry with the same content duplicates neither the message nor its activity; reusing it with different content answers 409. Per-student budget of 60 requests per minute by default, shared across threads and sessions."
       },
       "get": {
-        "summary": "Consultar mensajes nuevos de una conversación propia",
+        "summary": "Get new messages in your conversation",
         "operationId": "get_conversations_id_messages",
+        "tags": ["Conversations"],
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -3771,7 +3814,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Cursor exclusivo: el id de un mensaje del mismo hilo. Un cursor desconocido o de otro hilo responde 400."
+            "description": "Exclusive cursor: the id of a message in the same thread. An unknown cursor or one from another thread answers 400."
           },
           {
             "$ref": "#/components/parameters/Limit"
@@ -3779,7 +3822,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3804,16 +3847,17 @@
             "$ref": "#/components/responses/Error404"
           }
         },
-        "description": "Solo participantes. Devuelve hasta limit mensajes en orden ascendente estable (created_at,id), posteriores al cursor exclusivo after. Sin cursor empieza por los más antiguos. No marca el hilo como leído."
+        "description": "Participants only. Returns up to limit messages in stable ascending order (created_at,id), after the exclusive cursor after. Without a cursor it starts from the oldest. It does not mark the thread as read."
       }
     },
     "/conversations/{id}/deal": {
       "post": {
-        "summary": "Proponer encuentro futuro en campus anunciado",
+        "summary": "Propose a future meeting at the listing's campus",
         "operationId": "post_conversations_id_deal",
+        "tags": ["Deals"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3856,14 +3900,15 @@
             }
           }
         },
-        "description": "A lo sumo un acuerdo abierto (proposed o agreed) por conversación (409 deal.exists). Tras una cancelación o una inasistencia, las partes pueden proponer otro en el mismo chat, hasta 3 no concretados por conversación (409 deal.attempts_exhausted). En una oferta continua, el mismo comprador puede coordinar otra compra después de completar la anterior; en un aviso de unidad única, completar lo vende. La propuesta queda aceptada por quien la crea y conserva proposer_id como autor original, incluso si la contraparte la reprograma. El precio puede ser 0."
+        "description": "At most one open deal (proposed or agreed) per conversation (409 deal.exists). After a cancellation or a no-show, the parties can propose another one in the same chat, up to 3 unfulfilled per conversation (409 deal.attempts_exhausted). On a continuous offer, the same buyer can arrange another purchase after completing the previous one; on a single-unit listing, completing sells it. The proposal is accepted by whoever creates it and keeps proposer_id as the original author, even if the counterpart reschedules it. The price can be 0."
       },
       "put": {
-        "summary": "Reprogramar encuentro y solicitar nuevamente aceptación de la contraparte",
+        "summary": "Reschedule the meeting and ask the counterpart to accept again",
         "operationId": "put_conversations_id_deal",
+        "tags": ["Deals"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3906,16 +3951,17 @@
             }
           }
         },
-        "description": "Solo los participantes pueden modificar un encuentro proposed o agreed antes de cualquier confirmación de entrega. Conserva el acuerdo y su autor original, sube revision, acepta la revisión únicamente por quien edita y exige aceptación de la contraparte. Libera su propia reserva hasta la nueva aceptación bilateral. Rechaza acuerdos completed, cancelled, no_show o con una entrega ya confirmada, fechas pasadas, campus distinto y avisos reservados por otro acuerdo."
+        "description": "Only participants can change a proposed or agreed meeting before any delivery confirmation. Keeps the deal and its original author, increases revision, accepts the revision only on behalf of the editor and requires the counterpart's acceptance. Releases its own reservation until both accept again. Rejects completed, cancelled or no_show deals, deals with a confirmed delivery, past dates, another campus and listings reserved by another deal."
       }
     },
     "/conversations/{id}/deal/accept": {
       "post": {
-        "summary": "Aceptar encuentro y reservar si ambos aceptan",
+        "summary": "Accept the meeting and reserve when both accept",
         "operationId": "post_conversations_id_deal_accept",
+        "tags": ["Deals"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -3950,7 +3996,7 @@
         ],
         "requestBody": {
           "required": false,
-          "description": "Opcional. Sin cuerpo, el paso actúa sobre el único acuerdo de la conversación.",
+          "description": "Optional. Without a body, the step acts on the conversation's only deal.",
           "content": {
             "application/json": {
               "schema": {
@@ -3959,16 +4005,17 @@
             }
           }
         },
-        "description": "Cuando ambos aceptan, el acuerdo pasa a agreed y reserva el aviso de unidad única; una oferta continua no se reserva. Con revision, rechaza condiciones que cambiaron desde que la pantalla las mostró (409 deal.terms_changed). Quien ya aceptó la propuesta puede repetir la solicitud sin efecto."
+        "description": "When both accept, the deal becomes agreed and reserves a single-unit listing; a continuous offer is not reserved. With revision, rejects terms that changed since the screen showed them (409 deal.terms_changed). Whoever already accepted the proposal can repeat the request with no effect."
       }
     },
     "/conversations/{id}/deal/confirm": {
       "post": {
-        "summary": "Confirmar entrega propia y cerrar si ambos confirman",
+        "summary": "Confirm your delivery and close when both confirm",
         "operationId": "post_conversations_id_deal_confirm",
+        "tags": ["Deals"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4003,7 +4050,7 @@
         ],
         "requestBody": {
           "required": false,
-          "description": "Opcional. Sin cuerpo, el paso actúa sobre el único acuerdo de la conversación.",
+          "description": "Optional. Without a body, the step acts on the conversation's only deal.",
           "content": {
             "application/json": {
               "schema": {
@@ -4012,16 +4059,17 @@
             }
           }
         },
-        "description": "Confirma la entrega propia en un acuerdo agreed; cuando ambos confirman, pasa a completed y vende el aviso de unidad única. Una oferta continua sigue disponible."
+        "description": "Confirms your side of the delivery on an agreed deal; when both confirm, it becomes completed and sells a single-unit listing. A continuous offer stays available. If nobody confirms within a week of the meeting, the system cancels the deal (event expired) and releases its reservation."
       }
     },
     "/conversations/{id}/deal/cancel": {
       "post": {
-        "summary": "Cancelar acuerdo con motivo opcional y liberar reserva cuando corresponde",
+        "summary": "Cancel a deal with an optional reason and release the reservation when it holds one",
         "operationId": "post_conversations_id_deal_cancel",
+        "tags": ["Deals"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4056,7 +4104,7 @@
         ],
         "requestBody": {
           "required": false,
-          "description": "Opcional. Sin cuerpo, el paso actúa sobre el único acuerdo de la conversación.",
+          "description": "Optional. Without a body, the step acts on the conversation's only deal.",
           "content": {
             "application/json": {
               "schema": {
@@ -4065,16 +4113,17 @@
             }
           }
         },
-        "description": "Cualquier participante cancela un acuerdo proposed o agreed. Un acuerdo completed responde 409 deal.completed y uno cerrado por inasistencia, 409 deal.closed; repetir la cancelación no cambia nada. El acuerdo queda en deal_history y la conversación admite una nueva propuesta."
+        "description": "Either participant cancels a proposed or agreed deal. A completed deal answers 409 deal.completed and one closed by a no-show, 409 deal.closed; cancelling again changes nothing. The deal stays in deal_history and the conversation accepts a new proposal."
       }
     },
     "/conversations/{id}/deal/no-show": {
       "post": {
-        "summary": "Declarar que la contraparte no llegó al encuentro",
+        "summary": "Declare that the counterpart did not show up",
         "operationId": "post_conversations_id_deal_no_show",
+        "tags": ["Deals"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4109,7 +4158,7 @@
         ],
         "requestBody": {
           "required": false,
-          "description": "Opcional. Sin cuerpo, el paso actúa sobre el único acuerdo de la conversación.",
+          "description": "Optional. Without a body, the step acts on the conversation's only deal.",
           "content": {
             "application/json": {
               "schema": {
@@ -4118,16 +4167,17 @@
             }
           }
         },
-        "description": "Un participante, en un acuerdo agreed sin confirmaciones de entrega (409 deal.no_show_after_delivery), desde 15 minutos después de meeting_at (409 deal.no_show_too_early). Cierra el acuerdo como no_show, libera la reserva y suma una declaración al perfil público de la contraparte. Es una declaración, no una sanción."
+        "description": "A participant, on an agreed deal without delivery confirmations (409 deal.no_show_after_delivery), from 15 minutes after meeting_at (409 deal.no_show_too_early). Closes the deal as no_show, releases the reservation and adds a declaration to the counterpart's public profile. It is a declaration, not a penalty."
       }
     },
     "/conversations/{id}/reviews": {
       "post": {
-        "summary": "Reseñar un acuerdo completado",
+        "summary": "Review a completed deal",
         "operationId": "post_conversations_id_reviews",
+        "tags": ["Deals"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4170,16 +4220,17 @@
             }
           }
         },
-        "description": "Una reseña por participante y acuerdo completed; con dealId, también uno anterior de la conversación. El comentario es opcional. La reputación pública cuenta solo la reseña más reciente de cada autor."
+        "description": "One review per participant and completed deal; with dealId, an earlier deal in the conversation too. The comment is optional. Public reputation counts only each author's latest review."
       }
     },
     "/images": {
       "post": {
-        "summary": "Subir imagen pública para aviso",
+        "summary": "Upload a public listing image",
         "operationId": "post_images",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4209,7 +4260,7 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "JPEG/PNG válido de hasta 5 MB y 20 megapíxeles; se recodifica como PNG sin metadatos.",
+        "description": "Valid JPEG/PNG up to 5 MB and 20 megapixels; re-encoded as PNG without metadata.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4233,11 +4284,12 @@
     },
     "/images/{id}": {
       "get": {
-        "summary": "Descargar imagen pública del aviso",
+        "summary": "Download a public listing image",
         "operationId": "get_images_id",
+        "tags": ["Catalog"],
         "responses": {
           "200": {
-            "description": "Imagen PNG",
+            "description": "PNG image",
             "content": {
               "image/png": {
                 "schema": {
@@ -4251,7 +4303,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "Caché pública de fotos de avisos."
+                "description": "Public cache for listing photos."
               },
               "X-Content-Type-Options": {
                 "schema": {
@@ -4283,9 +4335,10 @@
     },
     "/conversations/{id}/payment-evidences": {
       "get": {
-        "summary": "Consultar evidencia privada de una conversación",
+        "summary": "Get a conversation's private evidence",
         "operationId": "get_conversations_id_payment_evidences",
-        "description": "Solo participantes, también después del cierre o cancelación. Devuelve los comprobantes de todos los acuerdos de la conversación, del más antiguo al más reciente; una corrección conserva el comprobante que reemplaza.",
+        "tags": ["Payment evidence"],
+        "description": "Participants only, also after closing or cancelling. Returns the receipts of every deal in the conversation, oldest first; a correction keeps the receipt it replaces.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -4293,7 +4346,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4312,7 +4365,7 @@
                     "no-store"
                   ]
                 },
-                "description": "La evidencia privada no se almacena en caché."
+                "description": "Private evidence is not cached."
               }
             }
           },
@@ -4328,9 +4381,10 @@
         }
       },
       "post": {
-        "summary": "Adjuntar comprobante opcional a un acuerdo aceptado",
+        "summary": "Attach an optional receipt to an agreed deal",
         "operationId": "post_conversations_id_payment_evidences",
-        "description": "Solo participantes de un acuerdo agreed; en un aviso de unidad única, el acuerdo debe conservar su reserva. JPEG/PNG de hasta 5 MB y 20 megapíxeles; se recodifica sin metadatos. method, amount y reference los declara quien sube el archivo y se validan antes de guardarlo. No cambia el acuerdo, la reserva ni las confirmaciones. Presupuesto de comprobantes por estudiante: 10 solicitudes en 10 minutos por defecto, compartido entre cargas y respuestas.",
+        "tags": ["Payment evidence"],
+        "description": "Participants of an agreed deal only; on a single-unit listing, the deal must still hold its reservation. JPEG/PNG up to 5 MB and 20 megapixels; re-encoded without metadata. method, amount and reference are declared by the uploader and validated before the file is stored. It changes neither the deal, the reservation nor the confirmations. Per-student receipt budget: 10 requests in 10 minutes by default, shared between uploads and answers.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -4360,27 +4414,27 @@
                       "plin",
                       "other"
                     ],
-                    "description": "Medio usado, si quien paga lo declara."
+                    "description": "Method used, if the payer declares it."
                   },
                   "amount": {
                     "type": "string",
                     "pattern": "^[0-9]{1,8}([.][0-9]{1,2})?$",
-                    "description": "Importe en soles mayor que 0, con punto y hasta dos decimales."
+                    "description": "Amount in soles greater than 0, with a dot and up to two decimals."
                   },
                   "reference": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9]{1,4}$",
-                    "description": "Hasta 4 últimos caracteres del número de operación."
+                    "description": "Up to the last 4 characters of the transaction number."
                   },
                   "dealId": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "Acuerdo al que corresponde el pago. Sin él, solo procede si la conversación tiene un único acuerdo."
+                    "description": "Deal the payment belongs to. Without it, the upload proceeds only when the conversation has a single deal."
                   },
                   "replacesId": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "Comprobante propio que esta carga corrige, del mismo acuerdo. No procede si ya fue corregido o declarado recibido."
+                    "description": "Your own receipt of the same deal that this upload corrects. Not allowed once it was corrected or declared received."
                   }
                 }
               }
@@ -4389,7 +4443,7 @@
         },
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4405,7 +4459,7 @@
                     "no-store"
                   ]
                 },
-                "description": "La evidencia privada no se almacena en caché."
+                "description": "Private evidence is not cached."
               }
             }
           },
@@ -4438,9 +4492,10 @@
     },
     "/payment-evidences/{id}/image": {
       "get": {
-        "summary": "Descargar imagen de evidencia como participante",
+        "summary": "Download an evidence image as a participant",
         "operationId": "get_payment_evidences_id_image",
-        "description": "Requiere sesión del comprador o vendedor. La misma imagen no es accesible mediante /images/{image_id}.",
+        "tags": ["Payment evidence"],
+        "description": "Requires the buyer's or seller's session. The same image is not reachable through /images/{image_id}.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -4448,7 +4503,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Imagen PNG privada",
+            "description": "Private PNG image",
             "content": {
               "image/png": {
                 "schema": {
@@ -4493,9 +4548,10 @@
     },
     "/payment-evidences/{id}/received": {
       "post": {
-        "summary": "Declarar recibido el pago del comprobante",
+        "summary": "Declare the receipt's payment received",
         "operationId": "post_payment_evidences_id_received",
-        "description": "Solo la contraparte de quien lo subió, una vez, mientras está sent y no fue corregido. Es una declaración del estudiante: UPC-X no verifica pagos.",
+        "tags": ["Payment evidence"],
+        "description": "Only the uploader's counterpart, once, while it is sent and was not corrected. It is the student's declaration: UPC-X does not verify payments.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -4506,7 +4562,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4522,7 +4578,7 @@
                     "no-store"
                   ]
                 },
-                "description": "La evidencia privada no se almacena en caché."
+                "description": "Private evidence is not cached."
               }
             }
           },
@@ -4549,9 +4605,10 @@
     },
     "/payment-evidences/{id}/disputed": {
       "post": {
-        "summary": "Señalar una discrepancia en el comprobante",
+        "summary": "Flag a discrepancy in the receipt",
         "operationId": "post_payment_evidences_id_disputed",
-        "description": "Solo la contraparte de quien lo subió, una vez, mientras está sent y no fue corregido. Quien pagó puede subir una corrección con replacesId.",
+        "tags": ["Payment evidence"],
+        "description": "Only the uploader's counterpart, once, while it is sent and was not corrected. The payer can upload a correction with replacesId.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -4572,7 +4629,7 @@
         },
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4588,7 +4645,7 @@
                     "no-store"
                   ]
                 },
-                "description": "La evidencia privada no se almacena en caché."
+                "description": "Private evidence is not cached."
               }
             }
           },
@@ -4615,12 +4672,13 @@
     },
     "/openapi.json": {
       "get": {
-        "summary": "Descargar contrato OpenAPI de la API",
+        "summary": "Download the API's OpenAPI contract",
         "operationId": "get_openapi_document",
+        "tags": ["Service"],
         "security": [],
         "responses": {
           "200": {
-            "description": "Documento OpenAPI JSON",
+            "description": "OpenAPI JSON document",
             "content": {
               "application/json": {
                 "schema": {
@@ -4637,8 +4695,9 @@
     },
     "/me/notifications": {
       "get": {
-        "summary": "Consultar notificaciones propias",
+        "summary": "List your notifications",
         "operationId": "get_my_notifications",
+        "tags": ["Inbox and support"],
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -4654,12 +4713,12 @@
               "type": "boolean",
               "default": false
             },
-            "description": "true devuelve solo notificaciones sin read_at."
+            "description": "true returns only notifications without read_at."
           }
         ],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4672,7 +4731,7 @@
             },
             "headers": {
               "X-Total-Count": {
-                "description": "Total de notificaciones propias que cumplen unread, antes de paginar.",
+                "description": "Total own notifications matching unread, before pagination.",
                 "schema": {
                   "type": "integer",
                   "minimum": 0
@@ -4690,13 +4749,14 @@
             "$ref": "#/components/responses/Error403"
           }
         },
-        "description": "Notificaciones propias en orden descendente estable (created_at,id). No marca las notificaciones como leídas."
+        "description": "Your notifications in stable descending order (created_at,id). It does not mark them as read. Notifications read more than 90 days ago are deleted; unread ones stay."
       }
     },
     "/me/notifications/read": {
       "post": {
-        "summary": "Marcar notificaciones propias como leídas",
+        "summary": "Mark your notifications as read",
         "operationId": "read_my_notifications",
+        "tags": ["Inbox and support"],
         "parameters": [
           {
             "$ref": "#/components/parameters/Client"
@@ -4714,7 +4774,7 @@
         },
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4733,16 +4793,17 @@
             "$ref": "#/components/responses/Error403"
           }
         },
-        "description": "Sin cuerpo o sin ids marca todas las notificaciones propias. Con ids solo modifica las que pertenecen al estudiante. Repetir la lectura conserva read_at; ids vacío no cambia nada."
+        "description": "Without a body or ids it marks every own notification. With ids it changes only those that belong to the student. Reading again keeps read_at; empty ids change nothing."
       }
     },
     "/me/summary": {
       "get": {
-        "summary": "Consultar contadores exactos de notificaciones y chat",
+        "summary": "Get exact notification and chat counters",
         "operationId": "get_my_summary",
+        "tags": ["Inbox and support"],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4762,8 +4823,9 @@
     },
     "/listings/{id}/reports": {
       "post": {
-        "summary": "Reportar un aviso ajeno para revisión",
+        "summary": "Report another student's listing for review",
         "operationId": "report_listing",
+        "tags": ["Catalog"],
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -4784,7 +4846,7 @@
         },
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4812,13 +4874,14 @@
             "$ref": "#/components/responses/Error429"
           }
         },
-        "description": "Solo con sesión. Un aviso propio responde 403 report.own y uno retirado de otro estudiante responde 404. Cada estudiante mantiene como máximo un reporte open o reviewing por aviso (409 report.already_open); después del cierre puede reportar de nuevo. Marca under_review solo para el dueño, sin retirar, reservar ni sancionar automáticamente. Presupuesto por estudiante: 5 solicitudes/hora por defecto, compartido entre avisos y sesiones."
+        "description": "Session required. Your own listing answers 403 report.own and another student's withdrawn listing answers 404. Each student keeps at most one open or reviewing report per listing (409 report.already_open); after it closes they can report again. Sets under_review for the owner only, without withdrawing, reserving or penalizing automatically. Per-student budget: 5 requests/hour by default, shared across listings and sessions."
       }
     },
     "/support": {
       "post": {
-        "summary": "Enviar una solicitud privada de soporte",
+        "summary": "Send a private support request",
         "operationId": "create_support_ticket",
+        "tags": ["Inbox and support"],
         "parameters": [
           {
             "$ref": "#/components/parameters/Client"
@@ -4836,7 +4899,7 @@
         },
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4858,13 +4921,14 @@
             "$ref": "#/components/responses/Error429"
           }
         },
-        "description": "Requiere sesión. Devuelve el número y el estado del ticket como confirmación de recepción. Cubre solo la parte autenticada de US50: el visitante sigue usando el correo de la landing. Presupuesto por estudiante: 5 solicitudes/hora por defecto, compartido entre sesiones."
+        "description": "Session required. Returns the ticket number and status as an acknowledgement. Covers only the signed-in part of US50: visitors keep using the landing page's email. Per-student budget: 5 requests/hour by default, shared across sessions."
       }
     },
     "/me/support": {
       "get": {
-        "summary": "Consultar solicitudes propias de soporte",
+        "summary": "List your support requests",
         "operationId": "get_my_support_tickets",
+        "tags": ["Inbox and support"],
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -4875,7 +4939,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Operación completada",
+            "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4888,7 +4952,7 @@
             },
             "headers": {
               "X-Total-Count": {
-                "description": "Total de tickets propios antes de paginar.",
+                "description": "Total own tickets before pagination.",
                 "schema": {
                   "type": "integer",
                   "minimum": 0
@@ -4912,7 +4976,7 @@
             "$ref": "#/components/responses/Error403"
           }
         },
-        "description": "Solo tickets del estudiante autenticado, orden estable descendente (created_at,id). La consulta no consume presupuesto de escritura."
+        "description": "Only the signed-in student's tickets, in stable descending order (created_at,id). Reading does not use the write budget."
       }
     }
   }
