@@ -1,0 +1,47 @@
+package pe.edu.upc.upcx.transactions.interfaces.rest;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.UUID;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import pe.edu.upc.upcx.iam.interfaces.acl.IamContextFacade;
+import pe.edu.upc.upcx.shared.interfaces.rest.ImageResponses;
+import pe.edu.upc.upcx.transactions.application.internal.PaymentEvidenceCommandService;
+import pe.edu.upc.upcx.transactions.application.internal.PaymentEvidenceQueryService;
+
+@RestController
+@RequestMapping("/api")
+public class PaymentEvidenceController {
+    private final IamContextFacade iam;
+    private final PaymentEvidenceCommandService commands;
+    private final PaymentEvidenceQueryService queries;
+
+    public PaymentEvidenceController(IamContextFacade iam, PaymentEvidenceCommandService commands, PaymentEvidenceQueryService queries) {
+        this.iam = iam; this.commands = commands; this.queries = queries;
+    }
+
+    @PostMapping(value="/conversations/{id}/payment-evidences", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<?> upload(HttpServletRequest req, @PathVariable UUID id, @RequestParam("file") MultipartFile file) {
+        var evidence = commands.upload(iam.currentStudentId(req), id, file);
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.metadata(evidence));
+    }
+
+    @GetMapping("/conversations/{id}/payment-evidences")
+    ResponseEntity<?> list(HttpServletRequest req, @PathVariable UUID id) {
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.list(iam.currentStudentId(req), id));
+    }
+
+    @GetMapping("/payment-evidences/{id}/image")
+    ResponseEntity<InputStreamResource> image(HttpServletRequest req, @PathVariable UUID id) {
+        var receipt = queries.content(iam.currentStudentId(req), id);
+        return ImageResponses.png(receipt.stream(), receipt.length(), true);
+    }
+}
