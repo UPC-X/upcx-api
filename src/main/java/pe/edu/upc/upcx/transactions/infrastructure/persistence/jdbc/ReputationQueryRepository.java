@@ -26,6 +26,7 @@ public class ReputationQueryRepository {
 
     public Map<String,Object> profile(UUID id, Pagination page) {
         var profile = new LinkedHashMap<>(JdbcRows.single(db, "SELECT id,name,campus,career,cycle FROM students WHERE id=? AND verified", id));
+        profile.put("active_listings_count", db.sql("SELECT count(*) FROM listings WHERE seller_id=? AND status IN ('available','reserved')").param(id).query(Long.class).single());
         profile.put("sales_count", db.sql("SELECT count(*) FROM deals d JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND l.seller_id=?").param(id).query(Long.class).single());
         profile.putAll(JdbcRows.single(db, "SELECT coalesce(round(avg(r.rating),2),0) AS rating,count(*) AS review_count" + RECEIVED, id));
         var breakdown = new LinkedHashMap<String,Object>();

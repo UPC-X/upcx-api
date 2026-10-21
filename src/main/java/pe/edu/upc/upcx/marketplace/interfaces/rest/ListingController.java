@@ -37,9 +37,10 @@ public class ListingController {
         @RequestParam(defaultValue="") String campus, @RequestParam(defaultValue="") String category,
         @RequestParam(defaultValue="") String condition, @RequestParam(defaultValue="") String type,
         @RequestParam(name="min_price", required=false) BigDecimal minPrice, @RequestParam(name="max_price", required=false) BigDecimal maxPrice,
-        @RequestParam(defaultValue="recent") String sort, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
-        iam.currentStudentId(req);
-        var found = queries.search(new SearchListingsQuery(q, campus, category, condition, type, minPrice, maxPrice, sort, new Pagination(limit, offset)));
+        @RequestParam(defaultValue="recent") String sort, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset,
+        @RequestParam(name="seller_id", required=false) UUID sellerId) {
+        var viewer = iam.currentStudentId(req);
+        var found = queries.search(viewer, new SearchListingsQuery(q, campus, category, condition, type, minPrice, maxPrice, sort, new Pagination(limit, offset)), sellerId);
         res.setHeader("X-Total-Count", String.valueOf(found.total()));
         return found.items();
     }
@@ -48,8 +49,11 @@ public class ListingController {
         return queries.published(commands.publish(iam.currentStudentId(req), resource.toCommand()));
     }
     @GetMapping("/listings/{id}") Object listing(HttpServletRequest req, @PathVariable UUID id) { return queries.listing(iam.currentStudentId(req), id); }
-    @GetMapping("/me/listings") Object ownListings(HttpServletRequest req, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
-        return queries.ownListings(iam.currentStudentId(req), new Pagination(limit, offset));
+    @GetMapping("/me/listings") Object ownListings(HttpServletRequest req, HttpServletResponse res,
+        @RequestParam(defaultValue="") String status, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        var result = queries.ownPage(iam.currentStudentId(req), status, new Pagination(limit, offset));
+        res.setHeader("X-Total-Count", String.valueOf(result.total()));
+        return result.items();
     }
     @PutMapping("/listings/{id}") Object update(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody SaveListingResource resource) {
         var seller = iam.currentStudentId(req); commands.update(seller, id, resource.toCommand()); return queries.listing(seller, id);

@@ -1,0 +1,19 @@
+meta {
+  name: Messages incremental
+  type: http
+  seq: 13
+}
+get {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/messages?after={{messageId}}&limit=100
+  body: none
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}
+docs {
+  `messageId` es el último mensaje recibido de este hilo. Sin `after`, empieza por los más antiguos. No marca el hilo como leído.
+}

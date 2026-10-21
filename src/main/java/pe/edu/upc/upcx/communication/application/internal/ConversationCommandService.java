@@ -27,19 +27,37 @@ public class ConversationCommandService {
 
     @Transactional
     public void post(UUID sender, UUID conversationId, String content) {
-        participant(sender, conversationId);
-        conversations.insert(Message.post(conversationId, sender, content));
+        post(sender, conversationId, content, null);
+    }
+
+    @Transactional
+    public void post(UUID sender, UUID conversationId, String content, UUID clientId) {
+        lockedParticipant(sender, conversationId);
+        if (clientId != null) {
+            var previous = conversations.delivery(conversationId, sender, clientId);
+            if (previous.isPresent()) {
+                if (!previous.get().content().equals(content.strip())) throw DomainException.conflict("message.client_id_reused");
+                return;
+            }
+        }
+        conversations.insert(Message.post(conversationId, sender, content, clientId));
         conversations.recordActivity(conversationId);
     }
 
     @Transactional
     public void markRead(UUID student, UUID conversationId) {
-        participant(student, conversationId);
+        lockedParticipant(student, conversationId);
         conversations.markRead(conversationId, student);
     }
 
     public Conversation participant(UUID student, UUID conversationId) {
         var conversation = conversations.findById(conversationId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
+        conversation.ensureParticipant(student);
+        return conversation;
+    }
+
+    private Conversation lockedParticipant(UUID student, UUID conversationId) {
+        var conversation = conversations.findForUpdate(conversationId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
         conversation.ensureParticipant(student);
         return conversation;
     }

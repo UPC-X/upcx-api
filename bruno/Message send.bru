@@ -1,0 +1,25 @@
+meta {
+  name: Message send
+  type: http
+  seq: 14
+}
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/messages
+  body: json
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}
+body:json {
+  {
+    "content": "Mensaje sintético de prueba",
+    "clientId": "{{clientId}}"
+  }
+}
+docs {
+  Generar un UUID para `clientId` y conservarlo al reintentar el mismo envío. Otra intención de mensaje usa otro UUID. La misma clave con otro texto responde 409.
+}

@@ -18,6 +18,17 @@ public class ConversationRepository {
             .param(id).query(Conversation.class).optional();
     }
 
+    /** Serializes inserts and read markers so an incremental cursor never overtakes an earlier uncommitted send. */
+    public Optional<Conversation> findForUpdate(UUID id) {
+        return db.sql("SELECT c.id,c.listing_id,c.buyer_id,l.seller_id FROM conversations c JOIN listings l ON l.id=c.listing_id WHERE c.id=? FOR UPDATE OF c")
+            .param(id).query(Conversation.class).optional();
+    }
+
+    public Optional<Message> delivery(UUID conversationId, UUID sender, UUID clientId) {
+        return db.sql("SELECT id,conversation_id,sender_id,content,client_id FROM messages WHERE conversation_id=? AND sender_id=? AND client_id=?")
+            .params(conversationId, sender, clientId).query(Message.class).optional();
+    }
+
     /** A buyer has one conversation per listing; contacting the seller again reuses it. */
     public void openIfAbsent(UUID id, UUID listingId, UUID buyerId) {
         db.sql("INSERT INTO conversations(id,listing_id,buyer_id) VALUES (?,?,?) ON CONFLICT (listing_id,buyer_id) DO NOTHING")
@@ -25,8 +36,8 @@ public class ConversationRepository {
     }
 
     public void insert(Message message) {
-        db.sql("INSERT INTO messages(id,conversation_id,sender_id,content) VALUES (?,?,?,?)")
-            .params(message.id(), message.conversationId(), message.senderId(), message.content()).update();
+        db.sql("INSERT INTO messages(id,conversation_id,sender_id,content,client_id) VALUES (?,?,?,?,?)")
+            .params(message.id(), message.conversationId(), message.senderId(), message.content(), message.clientId()).update();
     }
 
     public void markRead(UUID id, UUID student) {

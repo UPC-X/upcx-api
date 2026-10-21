@@ -28,32 +28,54 @@ public class ListingQueryRepository {
     public ListingQueryRepository(JdbcClient db) { this.db = db; }
 
     public CatalogPage search(SearchListingsQuery query) {
+        return search(null, query, null);
+    }
+
+    public CatalogPage search(UUID viewer, SearchListingsQuery query, UUID sellerId) {
         var term = "%" + query.text() + "%";
         var filters = Arrays.asList(term, term, query.campus(), query.campus(), query.category(), query.category(),
-            query.condition(), query.condition(), query.type(), query.type(), query.minPrice(), query.minPrice(), query.maxPrice(), query.maxPrice());
-        var total = db.sql("SELECT count(*)" + ACTIVE_LISTINGS).params(filters.toArray()).query(Long.class).single();
+            query.condition(), query.condition(), query.type(), query.type(), query.minPrice(), query.minPrice(), query.maxPrice(), query.maxPrice(), sellerId, sellerId);
+        var from = ACTIVE_LISTINGS + " AND (CAST(? AS uuid) IS NULL OR l.seller_id=?)";
+        var total = db.sql("SELECT count(*)" + from).params(filters.toArray()).query(Long.class).single();
         var pageArgs = new ArrayList<Object>(filters); pageArgs.add(query.page().limit()); pageArgs.add(query.page().offset());
-        var items = db.sql("SELECT l.*,s.name AS seller_name" + ACTIVE_LISTINGS + " ORDER BY " + query.orderBy() + " LIMIT ? OFFSET ?")
+        pageArgs.add(0, viewer);
+        var items = db.sql("SELECT l.*,s.name AS seller_name,EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.student_id=?) AS is_favorite"
+            + from + " ORDER BY " + query.orderBy() + " LIMIT ? OFFSET ?")
             .params(pageArgs.toArray()).query().listOfRows();
         return new CatalogPage(withPhotos(items), total);
     }
 
     /** Withdrawn listings are visible only to their seller. */
     public Map<String,Object> visibleTo(UUID viewer, UUID id) {
-        return withPhotos(JdbcRows.single(db, "SELECT l.*,s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.id=? AND (l.status <> 'withdrawn' OR l.seller_id=?)", id, viewer));
+        return withPhotos(JdbcRows.single(db, "SELECT l.*,s.name AS seller_name,EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.student_id=?) AS is_favorite"
+            + " FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.id=? AND (l.status <> 'withdrawn' OR l.seller_id=?)", viewer, id, viewer));
     }
 
     /** The stored listing, as a publication returns it. */
-    public Map<String,Object> stored(UUID id) { return withPhotos(JdbcRows.single(db, "SELECT * FROM listings WHERE id=?", id)); }
+    public Map<String,Object> stored(UUID id) { return withPhotos(JdbcRows.single(db, "SELECT l.*,false AS is_favorite FROM listings l WHERE id=?", id)); }
 
     public List<Map<String,Object>> bySeller(UUID seller, Pagination page) {
-        return withPhotos(db.sql("SELECT l.*,s.name AS seller_name FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.seller_id=? ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
-            .params(seller, page.limit(), page.offset()).query().listOfRows());
+        return bySellerPage(seller, "", page).items();
+    }
+
+    public CatalogPage bySellerPage(UUID seller, String status, Pagination page) {
+        var from = " FROM listings l JOIN students s ON s.id=l.seller_id WHERE l.seller_id=? AND (?='' OR l.status=?)";
+        var total = db.sql("SELECT count(*)" + from).params(seller, status, status).query(Long.class).single();
+        var items = db.sql("SELECT l.*,s.name AS seller_name,EXISTS (SELECT 1 FROM favorites f WHERE f.listing_id=l.id AND f.student_id=?) AS is_favorite"
+            + from + " ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
+            .params(seller, seller, status, status, page.limit(), page.offset()).query().listOfRows();
+        return new CatalogPage(withPhotos(items), total);
     }
 
     public List<Map<String,Object>> favoritesOf(UUID student, Pagination page) {
-        return withPhotos(db.sql("SELECT l.*,s.name AS seller_name,f.created_at AS favorited_at FROM favorites f JOIN listings l ON l.id=f.listing_id JOIN students s ON s.id=l.seller_id WHERE f.student_id=? AND l.status <> 'withdrawn' ORDER BY f.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
+        return withPhotos(db.sql("SELECT l.*,s.name AS seller_name,f.created_at AS favorited_at,true AS is_favorite FROM favorites f JOIN listings l ON l.id=f.listing_id JOIN students s ON s.id=l.seller_id WHERE f.student_id=? AND l.status <> 'withdrawn' ORDER BY f.created_at DESC,l.id DESC LIMIT ? OFFSET ?")
             .params(student, page.limit(), page.offset()).query().listOfRows());
+    }
+
+    public CatalogPage favoritesPage(UUID student, Pagination page) {
+        var total = db.sql("SELECT count(*) FROM favorites f JOIN listings l ON l.id=f.listing_id WHERE f.student_id=? AND l.status<>'withdrawn'")
+            .param(student).query(Long.class).single();
+        return new CatalogPage(favoritesOf(student, page), total);
     }
 
     // Photos are attached in one query per response, so lists stay flat instead of issuing one query per listing.

@@ -1,6 +1,7 @@
 package pe.edu.upc.upcx.marketplace.interfaces.rest;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,8 +28,10 @@ public class FavoriteController {
         this.iam = iam; this.commands = commands; this.queries = queries; this.messages = messages;
     }
 
-    @GetMapping Object favorites(HttpServletRequest req, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
-        return queries.favorites(iam.currentStudentId(req), new Pagination(limit, offset));
+    @GetMapping Object favorites(HttpServletRequest req, HttpServletResponse res, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        var result = queries.favoritesPage(iam.currentStudentId(req), new Pagination(limit, offset));
+        res.setHeader("X-Total-Count", String.valueOf(result.total()));
+        return result.items();
     }
     @PutMapping("/{id}") Object favorite(HttpServletRequest req, @PathVariable UUID id) {
         var student = iam.currentStudentId(req); commands.favorite(student, id); return queries.listing(student, id);

@@ -1,16 +1,20 @@
 package pe.edu.upc.upcx.communication.infrastructure.persistence.jdbc;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
+import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 import pe.edu.upc.upcx.shared.infrastructure.persistence.jdbc.JdbcRows;
 
 @Repository
 public class ConversationQueryRepository {
     private final JdbcClient db;
+    public record InboxPage(List<Map<String,Object>> items, long total) {}
 
     public ConversationQueryRepository(JdbcClient db) { this.db = db; }
 
@@ -25,18 +29,37 @@ public class ConversationQueryRepository {
 
     /** The latest 200 messages, oldest first. */
     public List<Map<String,Object>> recentMessages(UUID id) {
-        return db.sql("SELECT * FROM (SELECT * FROM messages WHERE conversation_id=? ORDER BY created_at DESC LIMIT 200) recent ORDER BY created_at")
+        return db.sql("SELECT * FROM (SELECT * FROM messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 200) recent ORDER BY created_at,id")
             .param(id).query().listOfRows();
     }
 
+    public List<Map<String,Object>> messagesAfter(UUID id, UUID after, Pagination page) {
+        if (after == null) return db.sql("SELECT * FROM messages WHERE conversation_id=? ORDER BY created_at,id LIMIT ?")
+            .params(id, page.limit()).query().listOfRows();
+        var cursor = db.sql("SELECT created_at,id FROM messages WHERE id=? AND conversation_id=?").params(after, id).query().listOfRows();
+        if (cursor.isEmpty()) throw DomainException.invalid("message.cursor_invalid");
+        return db.sql("SELECT * FROM messages WHERE conversation_id=? AND (created_at,id)>(SELECT created_at,id FROM messages WHERE id=?) ORDER BY created_at,id LIMIT ?")
+            .params(id, after, page.limit()).query().listOfRows();
+    }
+
     public List<Map<String,Object>> inbox(UUID student, Pagination page) {
-        return db.sql("SELECT c.*,l.title,s.name AS seller_name,b.name AS buyer_name,"
+        return inboxPage(student, null, false, page).items();
+    }
+
+    public InboxPage inboxPage(UUID student, UUID listingId, boolean unread, Pagination page) {
+        var base = "SELECT c.*,l.title,s.name AS seller_name,b.name AS buyer_name,"
             + " (SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,"
             + " (SELECT max(m.created_at) FROM messages m WHERE m.conversation_id=c.id) AS last_message_at,"
             + " (SELECT count(*) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>?"
             + "   AND m.created_at > coalesce((SELECT r.read_at FROM conversation_reads r WHERE r.conversation_id=c.id AND r.student_id=?),'-infinity')) AS unread_count"
             + " FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id"
-            + " WHERE c.buyer_id=? OR l.seller_id=? ORDER BY c.last_activity_at DESC,c.id DESC LIMIT ? OFFSET ?")
-            .params(student, student, student, student, page.limit(), page.offset()).query().listOfRows();
+            + " WHERE c.buyer_id=? OR l.seller_id=?";
+        var filter = " FROM (" + base + ") inbox WHERE (CAST(? AS uuid) IS NULL OR listing_id=?) AND (NOT ? OR unread_count>0)";
+        var args = new ArrayList<Object>(Arrays.asList(student, student, student, student, listingId, listingId, unread));
+        var total = db.sql("SELECT count(*)" + filter).params(args.toArray()).query(Long.class).single();
+        args.add(page.limit()); args.add(page.offset());
+        var items = db.sql("SELECT *" + filter + " ORDER BY last_activity_at DESC,id DESC LIMIT ? OFFSET ?")
+            .params(args.toArray()).query().listOfRows();
+        return new InboxPage(items, total);
     }
 }
