@@ -26,4 +26,7 @@ public class SessionRepository {
     public void delete(String tokenDigest) { db.sql("DELETE FROM sessions WHERE token_hash=?").param(tokenDigest).update(); }
 
     public void deleteAllFor(UUID studentId) { db.sql("DELETE FROM sessions WHERE student_id = ?").param(studentId).update(); }
+
+    /** Sessions past their twelve hours no longer authenticate anyone. */
+    public int deleteExpired() { return db.sql("DELETE FROM sessions WHERE expires_at <= now()").update(); }
 }

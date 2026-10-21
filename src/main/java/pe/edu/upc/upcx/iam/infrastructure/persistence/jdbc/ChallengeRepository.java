@@ -2,6 +2,7 @@ package pe.edu.upc.upcx.iam.infrastructure.persistence.jdbc;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -56,6 +57,11 @@ public class ChallengeRepository {
 
     public void invalidateOpen(UUID studentId) {
         db.sql("UPDATE challenges SET used = true WHERE student_id = ? AND NOT used").param(studentId).update();
+    }
+
+    /** Codes that expired more than {@code retention} ago, used or not. */
+    public int deleteExpiredLongerThan(Duration retention) {
+        return db.sql("DELETE FROM challenges WHERE expires_at < ?").param(OffsetDateTime.now(ZoneOffset.UTC).minus(retention)).update();
     }
 
     private static Challenge challenge(ResultSet rs, int row) throws SQLException {

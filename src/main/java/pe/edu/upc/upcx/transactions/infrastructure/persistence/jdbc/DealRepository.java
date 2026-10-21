@@ -18,8 +18,16 @@ import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealTerms;
 @Repository
 public class DealRepository {
     private final JdbcClient db;
+    public record DealReference(UUID id, UUID conversationId) {}
 
     public DealRepository(JdbcClient db) { this.db = db; }
+
+    /** Agreed deals without any delivery confirmation whose meeting is older than the cutoff, oldest meeting first. */
+    public List<DealReference> unconfirmedMeetingsBefore(OffsetDateTime cutoff) {
+        return db.sql("SELECT id,conversation_id FROM deals WHERE status='agreed' AND NOT buyer_confirmed AND NOT seller_confirmed"
+                + " AND meeting_at<? ORDER BY meeting_at,id")
+            .param(cutoff).query(DealReference.class).list();
+    }
 
     public boolean hasActive(UUID conversationId) {
         return db.sql("SELECT count(*) FROM deals WHERE conversation_id=? AND status IN ('proposed','agreed')").param(conversationId)
