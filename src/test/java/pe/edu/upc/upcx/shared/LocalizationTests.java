@@ -18,8 +18,6 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
@@ -33,11 +31,16 @@ class LocalizationTests {
     @Autowired WebApplicationContext context;
     @Autowired MessageSource messages;
 
-    @ParameterizedTest
-    @ValueSource(strings = {"en-US", "es-419", "pt-BR"})
-    void responsesStayInSpanishUntilTheClientsSendTheirLanguage(String language) throws Exception {
+    @Test
+    void englishIsTheDefaultAndSpanishFollowsTheRequest() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        mvc.perform(get("/api/me/listings").header("Accept-Language", language))
+        mvc.perform(get("/api/me/listings"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("Sign in to continue."));
+        mvc.perform(get("/api/me/listings").header("Accept-Language", "en-US"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("Sign in to continue."));
+        mvc.perform(get("/api/me/listings").header("Accept-Language", "es-419"))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.message").value("Inicia sesión para continuar."));
     }
