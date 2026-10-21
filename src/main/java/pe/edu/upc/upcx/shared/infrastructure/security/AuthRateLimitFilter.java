@@ -41,8 +41,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             res.setStatus(429); res.setHeader("Retry-After", "60");
             res.setContentType("application/json");
             // Runs before the dispatcher, so the language comes from the same resolver the controllers use.
-            var message = messages.getMessage("auth.too_many_attempts", null, locales.resolveLocale(req));
-            res.getOutputStream().write(("{\"message\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}")
+            var code = "auth.too_many_attempts";
+            var message = messages.getMessage(code, null, locales.resolveLocale(req));
+            res.getOutputStream().write(("{\"message\":\"" + message.replace("\\", "\\\\").replace("\"", "\\\"") + "\",\"code\":\"" + code + "\"}")
                 .getBytes(StandardCharsets.UTF_8));
             return;
         }

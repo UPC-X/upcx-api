@@ -7,8 +7,8 @@ import pe.edu.upc.upcx.marketplace.infrastructure.persistence.jdbc.ListingReposi
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 
 /**
- * Conversations open on listings and deals reserve and sell them. Every method locks the listing and runs in the
- * caller's transaction, so a deal always locks its listing before the deal itself.
+ * Conversations open on listings, and deals reserve and sell single items. Every method locks the listing and runs in
+ * the caller's transaction, so a deal always locks its listing before the deal itself.
  */
 @Service
 public class MarketplaceContextFacade {
@@ -18,7 +18,8 @@ public class MarketplaceContextFacade {
 
     public ListingAvailability lockForCoordination(UUID listingId) {
         var listing = locked(listingId);
-        return new ListingAvailability(listing.id(), listing.details().campus(), listing.status().value(), listing.reservedDealId());
+        return new ListingAvailability(listing.id(), listing.details().campus(), listing.status().value(), listing.reservedDealId(),
+            listing.details().continuous());
     }
 
     /** A buyer can open a conversation only on an available listing of someone else. */
@@ -26,8 +27,7 @@ public class MarketplaceContextFacade {
 
     public void reserve(UUID listingId, UUID dealId) {
         var listing = locked(listingId);
-        listing.reserveFor(dealId);
-        listings.saveStatus(listing);
+        if (listing.reserveFor(dealId)) listings.saveStatus(listing);
     }
 
     /** Gives the listing back if this deal held it; otherwise leaves it as it is. */
@@ -38,8 +38,7 @@ public class MarketplaceContextFacade {
 
     public void completeSale(UUID listingId, UUID dealId) {
         var listing = locked(listingId);
-        listing.sellThrough(dealId);
-        listings.saveStatus(listing);
+        if (listing.sellThrough(dealId)) listings.saveStatus(listing);
     }
 
     private Listing locked(UUID id) {

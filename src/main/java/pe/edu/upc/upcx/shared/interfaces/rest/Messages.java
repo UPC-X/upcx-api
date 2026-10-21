@@ -14,6 +14,9 @@ public class Messages {
 
     public String get(String code) { return source.getMessage(code, null, code, LocaleContextHolder.getLocale()); }
 
-    /** A {@code {"message": ...}} body, the shape every confirmation and error of the API shares. */
+    /** A {@code {"message": ...}} body, the shape every confirmation of the API shares. */
     public Map<String,String> body(String code) { return Map.of("message", get(code)); }
+
+    /** A {@code {"message": ..., "code": ...}} body: errors add their key, which clients can rely on whatever the language. */
+    public Map<String,String> error(String code) { return Map.of("message", get(code), "code", code); }
 }

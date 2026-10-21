@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,11 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpMethod;
 
-/** US33, US34 and US38: buyer and seller agree where and when to meet, then both confirm the delivery. */
+/**
+ * US33, US34 and US38: buyer and seller agree where and when to meet, then both confirm the delivery. Holds the
+ * listing and conversation the other transaction steps act on. Every step names the deal and the revision the
+ * student's screen shows, as current clients do.
+ */
 public class CoordinationSteps {
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
     private static final BigDecimal PRICE = new BigDecimal("40.00");
@@ -26,6 +31,7 @@ public class CoordinationSteps {
     private String seller, buyer, campus, point;
     private UUID listing, conversation;
     private OffsetDateTime meetingAt;
+    private Map<String, Object> listingBody;
 
     public CoordinationSteps(ScenarioWorld world) {
         this.world = world;
@@ -33,14 +39,14 @@ public class CoordinationSteps {
 
     @Given("{word} published a listing delivered at the {string} campus")
     public void published(String seller, String campus) throws Exception {
-        this.seller = seller;
-        this.campus = campus;
-        world.call(HttpMethod.POST, "/api/listings", seller, Map.of("title", "Calculadora científica (dato sintético)",
-            "description", "Aviso sintético para coordinar la entrega", "price", PRICE, "campus", campus,
-            "category", "Tecnología", "condition", "Usado", "imageId", world.photo(seller).toString()));
-        assertThat(world.status()).isEqualTo(200);
-        listing = UUID.fromString(world.json("$.id"));
-        world.published(listing);
+        publish(seller, campus, Map.of("title", "Calculadora científica (dato sintético)", "description", "Aviso sintético para coordinar la entrega",
+            "price", PRICE, "campus", campus, "category", "Tecnología", "condition", "Usado", "imageId", world.photo(seller).toString()));
+    }
+
+    @Given("{word} published a continuous offer delivered at the {string} campus")
+    public void publishedContinuous(String seller, String campus) throws Exception {
+        publish(seller, campus, Map.of("title", "Tutoría de Cálculo (dato sintético)", "description", "Oferta continua sintética",
+            "price", PRICE, "campus", campus, "category", "Otros", "type", "tutoring", "continuous", true, "imageId", world.photo(seller).toString()));
     }
 
     @Given("{word} contacted {word} about the listing")
@@ -93,7 +99,8 @@ public class CoordinationSteps {
 
     @When("{word} accepts the proposal")
     public void accept(String student) throws Exception {
-        world.call(HttpMethod.POST, dealPath() + "/accept", student, null);
+        var shown = shownDeal(student);
+        world.call(HttpMethod.POST, dealPath() + "/accept", student, Map.of("dealId", shown.get("dealId"), "revision", shown.get("revision")));
     }
 
     @Then("the deal records the agreed date and time")
@@ -119,7 +126,9 @@ public class CoordinationSteps {
     @When("{word} moves the meeting to another time")
     public void reschedule(String student) throws Exception {
         meetingAt = meetingAt.plusDays(1);
-        world.call(HttpMethod.PUT, dealPath(), student, terms(campus, "Biblioteca", meetingAt));
+        var revision = new HashMap<>(terms(campus, "Biblioteca", meetingAt));
+        revision.put("dealId", shownDeal(student).get("dealId"));
+        world.call(HttpMethod.PUT, dealPath(), student, revision);
     }
 
     @Then("the previous acceptance is invalidated")
@@ -138,7 +147,7 @@ public class CoordinationSteps {
 
     @When("{word} confirms the delivery")
     public void confirmDelivery(String student) throws Exception {
-        world.call(HttpMethod.POST, dealPath() + "/confirm", student, null);
+        world.call(HttpMethod.POST, dealPath() + "/confirm", student, Map.of("dealId", shownDeal(student).get("dealId")));
         assertThat(world.status()).isEqualTo(200);
         confirmed.add(student);
     }
@@ -181,6 +190,40 @@ public class CoordinationSteps {
         }
     }
 
+    /** The deal the student's conversation shows now, as a client would name it in its next step. */
+    Map<String, Object> shownDeal(String student) throws Exception {
+        detail(student);
+        return Map.of("dealId", world.<String>json("$.deal.id"), "revision", world.<Integer>json("$.deal.revision"));
+    }
+
+    void detail(String student) throws Exception {
+        world.call(HttpMethod.GET, "/api/conversations/" + conversation, student, null);
+        assertThat(world.status()).isEqualTo(200);
+    }
+
+    void proposeTomorrow(String student) throws Exception {
+        propose(student, campus, "Biblioteca", tomorrowAt(14, 30));
+    }
+
+    Map<String, Object> termsTomorrow() { return terms(campus, "Biblioteca", tomorrowAt(14, 30)); }
+
+    String seller() { return seller; }
+    String buyer() { return buyer; }
+    UUID listing() { return listing; }
+    UUID conversation() { return conversation; }
+    String dealPath() { return "/api/conversations/" + conversation + "/deal"; }
+    Map<String, Object> listingBody() { return listingBody; }
+
+    private void publish(String seller, String campus, Map<String, Object> body) throws Exception {
+        this.seller = seller;
+        this.campus = campus;
+        world.call(HttpMethod.POST, "/api/listings", seller, body);
+        assertThat(world.status()).isEqualTo(200);
+        listing = UUID.fromString(world.json("$.id"));
+        listingBody = body;
+        world.published(listing);
+    }
+
     private void propose(String student, String campus, String point, OffsetDateTime at) throws Exception {
         meetingAt = at;
         world.call(HttpMethod.POST, dealPath(), student, terms(campus, point, at));
@@ -191,11 +234,6 @@ public class CoordinationSteps {
             Map.of("rating", 5, "comment", "Entrega puntual (reseña sintética)"));
     }
 
-    private void detail(String student) throws Exception {
-        world.call(HttpMethod.GET, "/api/conversations/" + conversation, student, null);
-        assertThat(world.status()).isEqualTo(200);
-    }
-
     private static Map<String, Object> terms(String campus, String point, OffsetDateTime at) {
         return Map.of("price", PRICE, "campus", campus, "meetingPoint", point, "meetingAt", at.toString());
     }
@@ -203,6 +241,4 @@ public class CoordinationSteps {
     private static OffsetDateTime tomorrowAt(int hour, int minute) {
         return ZonedDateTime.now(LIMA).plusDays(1).withHour(hour).withMinute(minute).truncatedTo(ChronoUnit.MINUTES).toOffsetDateTime();
     }
-
-    private String dealPath() { return "/api/conversations/" + conversation + "/deal"; }
 }

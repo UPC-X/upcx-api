@@ -9,11 +9,17 @@ import org.springframework.stereotype.Repository;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
 import pe.edu.upc.upcx.shared.infrastructure.persistence.jdbc.JdbcRows;
 
-/** A student's public reputation and private history, computed from completed deals only. */
+/**
+ * A student's public reputation and private history, computed from completed deals. A student who bought or sold to
+ * the same person several times counts once in the reputation, with the latest review they wrote.
+ */
 @Repository
 public class ReputationQueryRepository {
-    // Reviews a student received: the ones the other participant of a completed deal wrote.
-    private static final String RECEIVED = " FROM reviews r JOIN deals d ON d.id=r.deal_id JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND (CASE WHEN r.reviewer_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END)=?";
+    // Reviews a student received from the other participant of a completed deal, the latest of each author.
+    private static final String RECEIVED = " FROM (SELECT DISTINCT ON (r.reviewer_id) r.* FROM reviews r JOIN deals d ON d.id=r.deal_id"
+        + " JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id"
+        + " WHERE d.status='completed' AND (CASE WHEN r.reviewer_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END)=?"
+        + " ORDER BY r.reviewer_id,r.created_at DESC,r.id DESC) r";
     private final JdbcClient db;
 
     public ReputationQueryRepository(JdbcClient db) { this.db = db; }
@@ -27,7 +33,12 @@ public class ReputationQueryRepository {
         db.sql("SELECT r.rating,count(*) AS total" + RECEIVED + " GROUP BY r.rating").param(id).query().listOfRows()
             .forEach(count -> breakdown.put(String.valueOf(count.get("rating")), count.get("total")));
         profile.put("rating_breakdown", breakdown);
-        profile.put("reviews", db.sql("SELECT r.id,r.reviewer_id,r.rating,r.comment,r.created_at,s.name AS reviewer_name FROM reviews r JOIN students s ON s.id=r.reviewer_id JOIN deals d ON d.id=r.deal_id JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id WHERE d.status='completed' AND (CASE WHEN r.reviewer_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END)=? ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?")
+        // Declarations, not sanctions: deals the other participant closed saying this student did not come.
+        profile.put("no_show_declarations", db.sql("SELECT count(*) FROM deal_events e JOIN deals d ON d.id=e.deal_id JOIN conversations c ON c.id=d.conversation_id"
+            + " JOIN listings l ON l.id=c.listing_id WHERE e.type='no_show_reported' AND (CASE WHEN e.actor_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END)=?")
+            .param(id).query(Long.class).single());
+        profile.put("reviews", db.sql("SELECT r.id,r.reviewer_id,r.rating,r.comment,r.created_at,s.name AS reviewer_name" + RECEIVED
+            + " JOIN students s ON s.id=r.reviewer_id ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?")
             .params(id, page.limit(), page.offset()).query().listOfRows());
         return profile;
     }

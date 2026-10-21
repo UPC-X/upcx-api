@@ -1,6 +1,7 @@
 package pe.edu.upc.upcx.transactions.interfaces.rest;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.MediaType;
@@ -8,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -16,7 +18,10 @@ import pe.edu.upc.upcx.iam.interfaces.acl.IamContextFacade;
 import pe.edu.upc.upcx.shared.interfaces.rest.ImageResponses;
 import pe.edu.upc.upcx.transactions.application.internal.PaymentEvidenceCommandService;
 import pe.edu.upc.upcx.transactions.application.internal.PaymentEvidenceQueryService;
+import pe.edu.upc.upcx.transactions.domain.model.valueobjects.PaymentDetails;
+import pe.edu.upc.upcx.transactions.interfaces.rest.resources.EvidenceDisputeResource;
 
+/** Receipts are private: every response asks not to be cached. */
 @RestController
 @RequestMapping("/api")
 public class PaymentEvidenceController {
@@ -28,10 +33,26 @@ public class PaymentEvidenceController {
         this.iam = iam; this.commands = commands; this.queries = queries;
     }
 
+    /** The declared method, amount and reference arrive as text fields next to the file and are checked before it is stored. */
     @PostMapping(value="/conversations/{id}/payment-evidences", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
-    ResponseEntity<?> upload(HttpServletRequest req, @PathVariable UUID id, @RequestParam("file") MultipartFile file) {
-        var evidence = commands.upload(iam.currentStudentId(req), id, file);
+    ResponseEntity<?> upload(HttpServletRequest req, @PathVariable UUID id, @RequestParam("file") MultipartFile file,
+        @RequestParam(required=false) String method, @RequestParam(required=false) String amount, @RequestParam(required=false) String reference,
+        @RequestParam(required=false) UUID dealId, @RequestParam(required=false) UUID replacesId) {
+        var student = iam.currentStudentId(req);
+        var evidence = commands.upload(student, id, dealId, replacesId, PaymentDetails.of(method, amount, reference), file);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.metadata(evidence));
+    }
+
+    @PostMapping("/payment-evidences/{id}/received")
+    ResponseEntity<?> received(HttpServletRequest req, @PathVariable UUID id) {
+        commands.review(iam.currentStudentId(req), id, true, null);
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.metadata(id));
+    }
+
+    @PostMapping("/payment-evidences/{id}/disputed")
+    ResponseEntity<?> disputed(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody(required=false) EvidenceDisputeResource resource) {
+        commands.review(iam.currentStudentId(req), id, false, resource == null ? null : resource.note());
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(queries.metadata(id));
     }
 
     @GetMapping("/conversations/{id}/payment-evidences")

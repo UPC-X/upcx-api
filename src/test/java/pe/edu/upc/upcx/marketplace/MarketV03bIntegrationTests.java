@@ -46,6 +46,7 @@ class MarketV03bIntegrationTests {
         for (var listing : listings) {
             db.sql("UPDATE listings SET reserved_deal_id=NULL WHERE id=?").param(listing).update();
             db.sql("DELETE FROM reviews WHERE deal_id IN (SELECT d.id FROM deals d JOIN conversations c ON c.id=d.conversation_id WHERE c.listing_id=?)").param(listing).update();
+            db.sql("DELETE FROM deal_events WHERE deal_id IN (SELECT d.id FROM deals d JOIN conversations c ON c.id=d.conversation_id WHERE c.listing_id=?)").param(listing).update();
             db.sql("DELETE FROM deals WHERE conversation_id IN (SELECT id FROM conversations WHERE listing_id=?)").param(listing).update();
             db.sql("DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE listing_id=?)").param(listing).update();
             db.sql("DELETE FROM conversation_reads WHERE conversation_id IN (SELECT id FROM conversations WHERE listing_id=?)").param(listing).update();
@@ -199,10 +200,10 @@ class MarketV03bIntegrationTests {
         var listing = publish(seller, token(), List.of(photo(seller)));
         var conversation = contact(buyer, listing);
         deals.propose(buyer, conversation, new DealTerms(new BigDecimal("30.00"), "Monterrico", "Biblioteca", OffsetDateTime.now().plusDays(1)));
-        deals.transition(seller, conversation, "accept");
-        deals.transition(buyer, conversation, "confirm");
-        deals.transition(seller, conversation, "confirm");
-        reviews.review(buyer, conversation, 5, "Puntual y amable");
+        deals.accept(seller, conversation, null, null);
+        deals.confirm(buyer, conversation, null);
+        deals.confirm(seller, conversation, null);
+        reviews.review(buyer, conversation, null, 5, "Puntual y amable");
 
         var page = new Pagination(100, 0);
         var sold = reputation.history(seller, "selling", page);

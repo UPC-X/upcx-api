@@ -26,9 +26,10 @@ class Client:
     validate_response(path,req.method,code,result)
    return result
   except json.JSONDecodeError:return data.decode()
- def multipart(self,path='/images',content=PNG,status=200):
+ def multipart(self,path='/images',content=PNG,status=200,fields=None):
   boundary='upcx'+uuid.uuid4().hex
-  data=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="test.png"\r\nContent-Type: image/png\r\n\r\n').encode()+content+f'\r\n--{boundary}--\r\n'.encode()
+  data=b''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k,v in (fields or {}).items())
+  data+=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="test.png"\r\nContent-Type: image/png\r\n\r\n').encode()+content+f'\r\n--{boundary}--\r\n'.encode()
   h={'X-UPCX-Client':self.kind,'Content-Type':'multipart/form-data; boundary='+boundary}
   if self.token:h['Authorization']='Bearer '+self.token
   try:
