@@ -1,0 +1,41 @@
+meta {
+  name: Reschedule meeting
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/deal
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "price": 55.0,
+    "campus": "Monterrico",
+    "meetingPoint": "Cafetería",
+    "meetingAt": "{{meetingAt}}",
+    "dealId": "{{dealId}}"
+  }
+}
+
+script:pre-request {
+  bru.setVar("meetingAt", new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString());
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("revision", res.getBody().deal.revision);
+}
+
+docs {
+  Sube `revision` y vuelve a pedir la aceptación de la contraparte.
+}

@@ -1,0 +1,19 @@
+meta {
+  name: Meta
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/meta
+  body: none
+  auth: none
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Público. `Accept-Language: es-419` traduce las etiquetas `*_options`; los valores guardados no cambian.
+}

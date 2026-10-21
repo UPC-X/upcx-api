@@ -15,8 +15,9 @@ import pe.edu.upc.upcx.transactions.domain.model.valueobjects.Participant;
 /**
  * A meeting the buyer and the seller coordinate in their conversation. Both accept the terms to agree it, which
  * reserves a single item; both confirm the delivery to complete it, which sells that item. Either may cancel it until
- * it is completed, or report that the other did not come. Every change records the step that caused it, and a closed
- * deal stays in the conversation as history.
+ * it is completed, or report that the other did not come; the system cancels it when nobody confirms the delivery long
+ * after the meeting. Every change records the step that caused it, and a closed deal stays in the conversation as
+ * history.
  */
 public class Deal {
     private final UUID id;
@@ -121,6 +122,19 @@ public class Deal {
         if (now.isBefore(terms.meetingAt().toInstant().plus(waitingTime))) throw DomainException.conflict("deal.no_show_too_early");
         status = DealStatus.NO_SHOW;
         record(by, DealEventType.NO_SHOW_REPORTED, null);
+    }
+
+    /**
+     * An agreed deal that nobody confirmed once the grace time after the meeting is over is cancelled by the system, so
+     * its reservation does not hold the listing forever. A single confirmation keeps it open: the other participant can
+     * still confirm or cancel. Returns whether this call cancelled the deal.
+     */
+    public boolean expire(Instant now, Duration graceTime) {
+        if (status != DealStatus.AGREED || buyerConfirmed || sellerConfirmed) return false;
+        if (!now.isAfter(terms.meetingAt().toInstant().plus(graceTime))) return false;
+        status = DealStatus.CANCELLED;
+        events.add(DealEvent.of(id, null, DealEventType.EXPIRED, null));
+        return true;
     }
 
     /** Reviews open once both participants confirmed the delivery. */

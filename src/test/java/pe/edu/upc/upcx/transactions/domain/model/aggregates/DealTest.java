@@ -178,6 +178,28 @@ class DealTest {
     }
 
     @Test
+    void anAgreedDealNobodyConfirmedExpiresOnlyAfterTheGraceTime() {
+        var grace = Duration.ofDays(7);
+        var deal = agreed();
+        assertThat(deal.expire(MEETING.plus(grace), grace)).as("the grace time is not over yet").isFalse();
+        assertThat(deal.status()).isEqualTo(DealStatus.AGREED);
+        assertThat(deal.expire(MEETING.plus(grace).plusSeconds(1), grace)).isTrue();
+        assertThat(deal.status()).isEqualTo(DealStatus.CANCELLED);
+        assertThat(deal.takeEvents()).extracting(DealEvent::type, DealEvent::actorId)
+            .containsExactly(tuple(DealEventType.EXPIRED, null));
+        assertThat(deal.expire(MEETING.plus(grace).plusSeconds(2), grace)).as("an expired deal is history").isFalse();
+
+        var halfConfirmed = agreed();
+        halfConfirmed.confirmDelivery(SELLER);
+        halfConfirmed.takeEvents();
+        assertThat(halfConfirmed.expire(MEETING.plus(grace).plusSeconds(1), grace)).as("one confirmation keeps it open").isFalse();
+        assertThat(halfConfirmed.takeEvents()).isEmpty();
+
+        var proposed = proposedByBuyer();
+        assertThat(proposed.expire(MEETING.plus(grace).plusSeconds(1), grace)).as("only agreed deals hold a reservation").isFalse();
+    }
+
+    @Test
     void reviewsOpenOnlyAfterBothConfirmTheDelivery() {
         var deal = agreed();
         assertRejected(deal::ensureReviewable, DomainException.Kind.CONFLICT, "review.not_completed");

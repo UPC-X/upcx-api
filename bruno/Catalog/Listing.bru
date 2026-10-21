@@ -1,0 +1,19 @@
+meta {
+  name: Listing
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/listings/{{listingId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}

@@ -1,0 +1,31 @@
+meta {
+  name: Review deal
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/reviews
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "rating": 5,
+    "comment": "Entrega puntual (reseña sintética).",
+    "dealId": "{{dealId}}"
+  }
+}
+
+docs {
+  Solo con el acuerdo `completed`: una reseña por participante y acuerdo.
+}

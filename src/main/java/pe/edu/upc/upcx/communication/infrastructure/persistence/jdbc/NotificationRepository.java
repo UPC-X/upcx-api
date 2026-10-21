@@ -1,5 +1,8 @@
 package pe.edu.upc.upcx.communication.infrastructure.persistence.jdbc;
 
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -45,6 +48,11 @@ public class NotificationRepository {
         }
         db.sql("UPDATE notifications SET read_at=clock_timestamp() WHERE recipient_id=? AND read_at IS NULL" + filter)
             .params(args.toArray()).update();
+    }
+
+    /** Notifications read more than {@code retention} ago. Unread ones are never deleted. */
+    public int deleteReadLongerThan(Duration retention) {
+        return db.sql("DELETE FROM notifications WHERE read_at < ?").param(OffsetDateTime.now(ZoneOffset.UTC).minus(retention)).update();
     }
 
     public Map<String,Object> summary(UUID recipient) {

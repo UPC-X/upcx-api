@@ -1,0 +1,26 @@
+meta {
+  name: Verify email
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/auth/verify
+  body: json
+  auth: none
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "challengeId": "{{challengeId}}",
+    "code": "{{code}}"
+  }
+}
+
+docs {
+  Con el desafío del registro aplica el nombre y la contraseña elegidos.
+}

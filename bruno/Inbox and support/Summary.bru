@@ -1,0 +1,23 @@
+meta {
+  name: Summary
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/me/summary
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Conteos exactos de notificaciones, conversaciones y mensajes no leídos.
+}

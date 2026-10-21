@@ -1,0 +1,25 @@
+meta {
+  name: Flag discrepancy
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/payment-evidences/{{evidenceId}}/disputed
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "note": "No veo el abono en mi cuenta"
+  }
+}

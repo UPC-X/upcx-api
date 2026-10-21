@@ -1,0 +1,29 @@
+meta {
+  name: Request code
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/auth/code
+  body: json
+  auth: none
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "email": "{{email}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("challengeId", res.getBody().challengeId);
+}
+
+docs {
+  Acceso sin contraseña: crea la cuenta si no existe y envía un código válido por diez minutos.
+}

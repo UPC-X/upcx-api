@@ -1,0 +1,23 @@
+meta {
+  name: Me
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/auth/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("studentId", res.getBody().id);
+}
