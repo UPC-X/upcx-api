@@ -37,6 +37,23 @@ Fotos JPEG/PNG hasta 5 MB y 20 megapíxeles, recodificadas sin metadatos. Fotos 
 
 Reserva exclusiva y cierre bilateral transaccionales. Una sola confirmación no completa la entrega ni habilita reseñas. Un acuerdo por conversación, incluso tras cancelarse. Mensajería por polling.
 
+## Arquitectura
+
+Monolito modular con los contextos del informe. Cada paquete `pe.edu.upc.upcx.<contexto>` separa `domain` (agregados, value objects, comandos y consultas), `application` (servicios de comandos y de consultas), `infrastructure` (repositorios `JdbcClient`, correo y almacenamiento) e `interfaces` (REST y fachadas `acl` para los demás contextos).
+
+| Contexto | Componente C4 | Rutas |
+|---|---|---|
+| `shared` | Entrada y seguridad | Cabecera de cliente, límite de intentos, CORS, errores, mensajes y `/api/openapi.json` |
+| `iam` | Identidad y perfil · adaptador de correo | `/api/auth/*`, `PUT /api/me/profile` |
+| `media` | Adaptador de medios | `/api/images` |
+| `marketplace` | Catálogo y disponibilidad | `/api/listings`, `/api/meta`, `/api/me/listings`, `/api/me/favorites` |
+| `communication` | Conversaciones y mensajes | `POST /api/listings/{id}/contact`, `/api/conversations` y sus mensajes |
+| `transactions` | Acuerdos y reputación | `…/deal`, `…/reviews`, `…/payment-evidences`, `/api/students/{id}`, `/api/me/history` |
+
+Las dependencias bajan en ese orden y solo cruzan fachadas `acl`. Para no formar ciclos, `marketplace` y `communication` declaran los puertos `ListingCoordinations` y `ConversationDeals`, que `transactions` implementa. Se conserva el orden de bloqueo aviso → acuerdo. Las escrituras pasan por agregados con reglas (`Listing`, `Deal`, `Challenge`); las lecturas son consultas SQL que devuelven el contrato tal cual. El perfil público y el historial viven en `transactions` porque se calculan desde acuerdos y reseñas.
+
+Los mensajes se resuelven por clave: `messages.properties` (inglés) y `messages_es.properties`. Mientras web y móvil no envíen `Accept-Language`, la API responde siempre en es-419 (`spring.web.locale-resolver=fixed`).
+
 ## Verificar
 
 ```bash
@@ -46,6 +63,8 @@ python3 scripts/smoke_mvp.py
 ```
 
 Maven necesita PostgreSQL. Los recorridos HTTP necesitan API y Mailpit; crean datos sintéticos en una base local/CI descartable. No ejecutarlos contra el despliegue compartido ni producción. CI verifica los cambios antes de promoverlos.
+
+`verify` incluye pruebas unitarias de los agregados (sin Spring ni base de datos) y los criterios de aceptación de las historias como escenarios Cucumber en `src/test/resources/features`, con etiquetas `@USxx`. Los escenarios recorren la API real con su cadena de seguridad sobre PostgreSQL; el reporte queda en `target/cucumber/acceptance.html`.
 
 ## Render Free + Neon + R2 + Resend
 
@@ -71,4 +90,4 @@ Render Free se suspende por inactividad. Salud: `/actuator/health/liveness`, sin
 
 Para conservar fotos locales existentes al cambiar a R2, copiarlas previamente al bucket con sus claves UUID. Las migraciones conservan referencias, pero no trasladan archivos.
 
-Siguiente incremento: arquitectura por contextos, estados del comprobante, inasistencia, nueva coordinación tras cancelar, oferta continua, notificaciones, reportes y soporte, e internacionalización con inglés por defecto.
+Siguiente incremento: estados del comprobante, inasistencia, nueva coordinación tras cancelar, oferta continua, notificaciones, reportes y soporte, e inglés por defecto cuando web y móvil envíen `Accept-Language`.

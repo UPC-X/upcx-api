@@ -36,6 +36,11 @@ jobs:
         with:
           name: jacoco-report
           path: target/site/jacoco
+      - name: Publish acceptance report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cucumber-report
+          path: target/cucumber
       - name: Validate published API contract
         run: |
           python3 -m pip install -r scripts/requirements-test.txt

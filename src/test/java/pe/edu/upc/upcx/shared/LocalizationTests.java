@@ -1,0 +1,80 @@
+package pe.edu.upc.upcx.shared;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.MessageSource;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+@SpringBootTest
+class LocalizationTests {
+    private static final Pattern KEY_LITERAL = Pattern.compile("\"([a-z]+(?:\\.[a-z_]+)+)\"");
+
+    @Autowired WebApplicationContext context;
+    @Autowired MessageSource messages;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-US", "es-419", "pt-BR"})
+    void responsesStayInSpanishUntilTheClientsSendTheirLanguage(String language) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        mvc.perform(get("/api/me/listings").header("Accept-Language", language))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("Inicia sesión para continuar."));
+    }
+
+    @Test
+    void englishIsTheBaseBundleAndSpanishOverridesIt() {
+        assertThat(messages.getMessage("auth.session_required", null, Locale.US)).isEqualTo("Sign in to continue.");
+        assertThat(messages.getMessage("auth.session_required", null, Locale.forLanguageTag("es-419")))
+            .isEqualTo("Inicia sesión para continuar.");
+        assertThat(messages.getMessage("deal.campus_mismatch", null, Locale.US)).contains("listing's");
+    }
+
+    @Test
+    void everyKeyTheCodeUsesIsDefinedInBothLanguagesAndNoneIsLeftOver() throws IOException {
+        var english = keys("messages.properties");
+        var spanish = keys("messages_es.properties");
+        assertThat(spanish).isEqualTo(english);
+
+        var prefixes = english.stream().map(key -> key.substring(0, key.indexOf('.'))).collect(Collectors.toSet());
+        var used = new TreeSet<String>();
+        try (var sources = Files.walk(Path.of("src/main/java"))) {
+            for (var file : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
+                var matcher = KEY_LITERAL.matcher(Files.readString(file));
+                while (matcher.find()) {
+                    var literal = matcher.group(1);
+                    if (prefixes.contains(literal.substring(0, literal.indexOf('.')))) used.add(literal);
+                }
+            }
+        }
+        assertThat(used).isEqualTo(english);
+    }
+
+    private static Set<String> keys(String bundle) throws IOException {
+        var properties = new Properties();
+        try (var input = LocalizationTests.class.getClassLoader().getResourceAsStream(bundle)) {
+            properties.load(new InputStreamReader(input, StandardCharsets.UTF_8));
+        }
+        return new TreeSet<>(properties.stringPropertyNames());
+    }
+}
