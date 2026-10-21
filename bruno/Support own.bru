@@ -1,0 +1,20 @@
+meta {
+  name: Support own
+  type: http
+  seq: 15
+}
+get {
+  url: {{baseUrl}}/api/me/support?limit=100&offset=0
+  body: none
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+  Accept-Language: es-419
+}
+docs {
+  Solo devuelve los tickets del estudiante autenticado. X-Total-Count cuenta todos sus tickets antes de paginar.
+}

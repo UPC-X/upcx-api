@@ -1,0 +1,13 @@
+meta {
+  name: get_images_id
+  type: http
+  seq: 129
+}
+get {
+  url: {{baseUrl}}/images/{id}
+  body: none
+  auth: none
+}
+headers {
+  X-UPCX-Client: mobile
+}

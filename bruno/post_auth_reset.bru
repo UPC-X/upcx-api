@@ -1,0 +1,16 @@
+meta {
+  name: post_auth_reset
+  type: http
+  seq: 107
+}
+post {
+  url: {{baseUrl}}/auth/reset
+  body: json
+  auth: none
+}
+body:json {
+  {}
+}
+headers {
+  X-UPCX-Client: mobile
+}

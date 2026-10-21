@@ -19,15 +19,21 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI](docs/openapi.json) incluye cuerpos, respuestas, errores y autenticación. Colección local: `bruno/`.
+[OpenAPI 0.7.0](docs/openapi.json) incluye 51 operaciones con cuerpos, respuestas, errores y autenticación. El mismo contrato se abre en el navegador en `/api/docs`. Colección local: `bruno/`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
 - Mis publicaciones: `/api/me/listings`. `PUT /api/listings/{id}` edita; `DELETE` retira sin borrar historial. Solo el dueño modifica un aviso disponible sin acuerdos abiertos.
 - Favoritos: `GET /api/me/favorites`, `PUT` y `DELETE /api/me/favorites/{id}`; modificaciones idempotentes.
-- Perfil y reputación: `GET /api/students/{id}`, sin correo ni detalles privados de acuerdos.
-- Conversaciones, mensajes y acuerdos: `/api/conversations/*`. Bandeja por última actividad. `limit` (1–100) y `offset` permiten paginar catálogo, publicaciones propias, favoritos, bandeja y reseñas del perfil.
-- Comprobantes: `GET/POST /api/conversations/{id}/payment-evidences`; multipart `file` para cargar durante un acuerdo aceptado. Imagen: `/api/payment-evidences/{id}/image`, solo para participantes, incluso tras cierre o cancelación.
+- Perfil y reputación: `GET /api/students/{id}`, sin correo ni detalles privados de acuerdos. La reputación cuenta la reseña más reciente de cada autor, para que las compras repetidas no inflen el promedio; `no_show_declarations` suma las inasistencias que otros declararon.
+- Conversaciones, mensajes y acuerdos: `/api/conversations/*`. Bandeja por última actividad. `limit` (1–100) y `offset` permiten paginar catálogo, publicaciones propias, favoritos, bandeja y reseñas del perfil. El detalle trae el acuerdo actual (`deal`) y todos los de la conversación (`deal_history`), cada uno con sus pasos (`events`) y reseñas.
+- Pasos del acuerdo: `POST`/`PUT …/deal`, `…/deal/accept`, `/confirm`, `/cancel` (motivo opcional) y `/no-show`. Cada paso puede nombrar su acuerdo con `dealId`; sin él solo procede si la conversación tiene uno. Al aceptar, `revision` evita aceptar condiciones reprogramadas que la pantalla no mostraba. Reseñas por acuerdo (`dealId`), con comentario opcional.
+- Comprobantes: `GET/POST /api/conversations/{id}/payment-evidences`; multipart `file` más `method`, `amount`, `reference`, `dealId` y `replacesId` opcionales, durante un acuerdo aceptado. La contraparte responde una vez con `POST /api/payment-evidences/{id}/received` o `/disputed` (nota opcional); una corrección es un comprobante nuevo con `replacesId` y conserva el anterior. Imagen: `/api/payment-evidences/{id}/image`, solo para participantes, incluso tras cierre o cancelación.
+- Notificaciones privadas: `GET /api/me/notifications` con `limit`, `offset` y `unread=true` opcional. Los avisos de acuerdos, comprobantes y reseñas se guardan en la misma transacción que su actividad. `POST /api/me/notifications/read` acepta `ids` opcionales; sin ellos marca todas las propias y una lista vacía no cambia nada. `GET /api/me/summary` cuenta exactamente mensajes, conversaciones y notificaciones no leídos.
+- Polling incremental: `GET /api/conversations/{id}/messages?after=UUID&limit=100` devuelve mensajes posteriores al cursor en orden estable. `include_messages=false` en el detalle permite refrescar los acuerdos sin volver a descargar mensajes. `POST …/messages` admite `clientId` UUID: un reintento con el mismo texto no duplica el envío; reutilizarlo con otro contenido responde 409.
+- Páginas y filtros: `X-Total-Count` en catálogo, publicaciones propias, favoritos, conversaciones y notificaciones. Catálogo por `seller_id`, publicaciones propias por `status`, conversaciones por `listing_id` y `unread=true`. Los avisos incluyen `is_favorite` del usuario actual; el perfil público incluye `active_listings_count` (disponibles y reservados).
+- Reportes: `POST /api/listings/{id}/reports` con `reason` obligatorio (`prohibited_item`, `misleading`, `suspected_fraud`, `offensive`, `other`) y `detail` opcional de hasta 1000 caracteres. Devuelve `id` y `status` como recepción. No permite reportar el aviso propio (403 `report.own`) ni uno retirado ajeno (404). Un estudiante mantiene un único reporte abierto o en revisión por aviso (409 `report.already_open`); puede enviar otro después del cierre. `under_review` se muestra solo al dueño y se omite en las respuestas a terceros, incluidos catálogo, detalle y favoritos. El reporte no cambia la disponibilidad ni aplica sanciones automáticas (US28).
+- Soporte autenticado: `POST /api/support` con `subject` (texto obligatorio, hasta 100) y `body` (hasta 2000) devuelve el ticket recibido; `GET /api/me/support?limit=100&offset=0` muestra solo los tickets propios, con `X-Total-Count` y `Cache-Control: no-store`. Estados: `open`, `reviewing`, `closed`. **US50 sigue parcial**: esta historia incluye visitantes y este incremento exige sesión; los visitantes conservan el correo de la landing.
 
 Web: cookie host-only `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api` y `credentials: include`. Móvil: bearer en almacenamiento seguro. Las mutaciones exigen `X-UPCX-Client: web` o `mobile`. CORS admite únicamente los orígenes exactos de `WEB_ORIGIN` (separados por comas; en local, `http://127.0.0.1:4200` y `http://localhost:4200`).
 
@@ -35,7 +41,27 @@ Solo correos del dominio exacto `@upc.edu.pe`. Contraseñas y OTP usan BCrypt. C
 
 Fotos JPEG/PNG hasta 5 MB y 20 megapíxeles, recodificadas sin metadatos. Fotos de producto públicas; comprobantes privados que no pueden publicarse como fotos de producto. Un comprobante no certifica el pago.
 
-Reserva exclusiva y cierre bilateral transaccionales. Una sola confirmación no completa la entrega ni habilita reseñas. Un acuerdo por conversación, incluso tras cancelarse. Mensajería por polling.
+Reserva exclusiva y cierre bilateral transaccionales. Una sola confirmación no completa la entrega ni habilita reseñas. A lo sumo un acuerdo abierto por conversación: tras una cancelación o una inasistencia se puede proponer otro en el mismo chat, hasta tres no concretados (`upcx.deals.max-unsuccessful`). La inasistencia se declara desde 15 minutos después del encuentro (`upcx.deals.no-show-wait`), sin confirmaciones de entrega, y libera la reserva. Una oferta continua nunca se reserva ni se vende: el mismo comprador puede coordinar otra compra tras completar la anterior. Mensajería por polling.
+
+## Arquitectura
+
+Monolito modular con los contextos del informe. Cada paquete `pe.edu.upc.upcx.<contexto>` separa `domain` (agregados, value objects, comandos y consultas), `application` (servicios de comandos y de consultas), `infrastructure` (repositorios `JdbcClient`, correo y almacenamiento) e `interfaces` (REST y fachadas `acl` para los demás contextos).
+
+| Contexto | Componente C4 | Rutas |
+|---|---|---|
+| `shared` | Entrada y seguridad | Cabecera de cliente, límite de intentos, CORS, errores, mensajes y `/api/openapi.json` |
+| `iam` | Identidad y perfil · adaptador de correo | `/api/auth/*`, `PUT /api/me/profile` |
+| `media` | Adaptador de medios | `/api/images` |
+| `marketplace` | Catálogo y disponibilidad | `/api/listings`, `/api/meta`, `/api/me/listings`, `/api/me/favorites` |
+| `communication` | Conversaciones y mensajes | `POST /api/listings/{id}/contact`, `/api/conversations` y sus mensajes |
+| `transactions` | Acuerdos y reputación | `…/deal`, `…/reviews`, `…/payment-evidences`, `/api/students/{id}`, `/api/me/history` |
+| `support` | Recepción de irregularidades y ayuda | `POST /api/listings/{id}/reports`, `POST /api/support`, `GET /api/me/support` |
+
+Las dependencias bajan en ese orden y solo cruzan fachadas `acl`. Para no formar ciclos, `marketplace` y `communication` declaran los puertos `ListingCoordinations` y `ConversationDeals`, que `transactions` implementa. Se conserva el orden de bloqueo aviso → acuerdo → comprobante. Las escrituras pasan por agregados con reglas (`Listing`, `Deal`, `Challenge`); las lecturas son consultas SQL que devuelven el contrato tal cual. El perfil público y el historial viven en `transactions` porque se calculan desde acuerdos y reseñas.
+
+`support` usa IAM para la identidad y la fachada de marketplace para bloquear y marcar un aviso. El índice parcial de V11 y el bloqueo de aviso protegen el reporte abierto contra envíos simultáneos. La recepción del reporte y su marca se revierten juntas si la transacción falla.
+
+Los mensajes se resuelven por clave: `messages.properties` (inglés) y `messages_es.properties`. Sin `Accept-Language` la respuesta es en inglés. `es-419` selecciona el español. Los errores responden `{message, code}`: `code` es la clave del mensaje y no cambia con el idioma, así que los clientes deciden con ella.
 
 ## Verificar
 
@@ -46,6 +72,8 @@ python3 scripts/smoke_mvp.py
 ```
 
 Maven necesita PostgreSQL. Los recorridos HTTP necesitan API y Mailpit; crean datos sintéticos en una base local/CI descartable. No ejecutarlos contra el despliegue compartido ni producción. CI verifica los cambios antes de promoverlos.
+
+`verify` incluye pruebas unitarias de los agregados (sin Spring ni base de datos) y los criterios de aceptación de las historias como escenarios Cucumber en `src/test/resources/features`, con etiquetas `@USxx`. Los escenarios recorren la API real con su cadena de seguridad sobre PostgreSQL; el reporte queda en `target/cucumber/acceptance.html`.
 
 ## Render Free + Neon + R2 + Resend
 
@@ -71,4 +99,69 @@ Render Free se suspende por inactividad. Salud: `/actuator/health/liveness`, sin
 
 Para conservar fotos locales existentes al cambiar a R2, copiarlas previamente al bucket con sus claves UUID. Las migraciones conservan referencias, pero no trasladan archivos.
 
-Siguiente incremento: servicios/tutorías, ofertas continuas, varias fotos, soporte/reportes, preferencias e internacionalización.
+Antes de promover V8 y V9 (contrato 0.4.0), crear una rama o un respaldo de Neon y ensayar su restauración: el rollback de Render reutiliza un artefacto anterior, pero no revierte migraciones. Web y móvil del mismo corte se promueven junto con la API.
+
+`/api/meta` conserva los valores guardados (`campuses`, `categories`, `conditions`, `types`) y agrega `*_options` con `value` y `label` según `Accept-Language`. El correo del código usa ese mismo idioma.
+
+Al arrancar, y cada seis horas, se borran sesiones y códigos vencidos y notificaciones leídas de más de 90 días. Un acuerdo `agreed` sin confirmaciones, siete días después del encuentro, pasa a `cancelled`, libera la reserva, deja un evento `expired` sin actor y avisa a las dos personas (`deal_expired`).
+
+Consultas de solo lectura para el embudo, sobre datos sintéticos o de producción según el entorno:
+
+```sql
+SELECT date_trunc('week', created_at) AS week,
+ count(*) FILTER (WHERE type='proposed') AS proposals,
+ count(*) FILTER (WHERE type='accepted') AS agreements,
+ count(*) FILTER (WHERE type='confirmed') AS confirmations,
+ count(*) FILTER (WHERE type='expired') AS expirations
+FROM deal_events GROUP BY 1 ORDER BY 1;
+SELECT kind, count(*) FROM notifications GROUP BY kind ORDER BY count(*) DESC;
+```
+
+Los logs incluyen `[req:...]` y la respuesta lleva `X-Request-Id`. SpotBugs con FindSecBugs, y PMD/CPD, publican reportes en la CI sin frenar el build.
+
+## Límites por estudiante
+
+Los POST de mensajes, reportes, soporte y comprobantes se limitan después de obtener la identidad verificada. El presupuesto pertenece al estudiante y a la categoría: se comparte entre sesiones y recursos. Los reintentos de escritura y los rechazos posteriores de dominio consumen presupuesto; un cuerpo que no supera la validación de campos no llega al guardia. Las consultas, las marcas de lectura de chat y las marcas de lectura de notificaciones no consumen este presupuesto.
+
+| Configuración | Solicitudes predeterminadas | Ventana |
+|---|---:|---|
+| `upcx.rate-limits.messages.limit` / `.window` | 60 | `1m` |
+| `upcx.rate-limits.reports.limit` / `.window` | 5 | `1h` |
+| `upcx.rate-limits.support.limit` / `.window` | 5 | `1h` |
+| `upcx.rate-limits.evidence.limit` / `.window` | 10 | `10m` |
+
+La categoría de comprobantes incluye carga, recepción y discrepancia. Se configuran como propiedades Spring (por ejemplo, `UPCX_RATE_LIMITS_REPORTS_LIMIT=8` y `UPCX_RATE_LIMITS_REPORTS_WINDOW=1h`). Un exceso responde 429 `{message, code: "request.rate_limited"}` y `Retry-After` en segundos. El límite de autenticación sigue siendo 30 solicitudes por IP y ruta por minuto. Ambos guardias usan ventanas en memoria acotada a 10 000 claves; se reinician al arrancar cada instancia. Un despliegue con varias réplicas necesitará un almacén compartido para mantener cuotas globales.
+
+## Revisión de reportes y soporte en Neon
+
+El equipo autorizado consulta las colas desde la consola SQL de la base correspondiente. No existe un rol ni un endpoint de moderación en este corte. El texto de las solicitudes es privado: no copiarlo a capturas o exportaciones de evidencia; usar datos sintéticos para demostrar el flujo.
+
+```sql
+SELECT r.id,r.listing_id,r.reason,r.detail,r.status,r.created_at
+FROM reports r WHERE r.status IN ('open','reviewing') ORDER BY r.created_at,r.id;
+
+SELECT id,subject,body,status,created_at
+FROM support_tickets WHERE status IN ('open','reviewing') ORDER BY created_at,id;
+```
+
+Para revisar o cerrar un reporte, sustituir todas las apariciones de `REPORT_UUID` por su id. Mantener el bloqueo de aviso antes de modificar el caso: es el mismo orden que usa la API y evita perder una marca cuando llega otro reporte. Elegir `reviewing` o `closed` según corresponda; al cerrar, la marca sigue activa si existe otro caso abierto o en revisión.
+
+```sql
+BEGIN;
+SELECT l.id FROM listings l JOIN reports r ON r.listing_id=l.id
+WHERE r.id='REPORT_UUID'::uuid FOR UPDATE OF l;
+UPDATE reports SET status='closed' WHERE id='REPORT_UUID'::uuid;
+UPDATE listings l SET under_review=EXISTS (
+ SELECT 1 FROM reports r WHERE r.listing_id=l.id AND r.status IN ('open','reviewing')
+) WHERE l.id=(SELECT listing_id FROM reports WHERE id='REPORT_UUID'::uuid);
+COMMIT;
+```
+
+Los tickets no cambian la disponibilidad de un aviso. Para pasar uno a revisión o cerrarlo, sustituir `TICKET_UUID` y elegir el estado:
+
+```sql
+UPDATE support_tickets SET status='reviewing' WHERE id='TICKET_UUID'::uuid;
+-- UPDATE support_tickets SET status='closed' WHERE id='TICKET_UUID'::uuid;
+```
+
+V11 añade tablas y una columna con valor predeterminado sin reescribir estados del catálogo. Las pruebas incluyen privacidad del indicador y los tickets, permisos, campos obligatorios, una carrera de reportes duplicados, reversión atómica y cuotas con reloj controlado. Los seis escenarios BDD están en `src/test/resources/features/support`; `@US50 @Partial` conserva la diferencia respecto al soporte a visitantes.

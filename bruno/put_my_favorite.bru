@@ -1,0 +1,19 @@
+meta {
+  name: put_my_favorite
+  type: http
+  seq: 114
+}
+put {
+  url: {{baseUrl}}/me/favorites/{id}
+  body: json
+  auth: bearer
+}
+body:json {
+  {}
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}

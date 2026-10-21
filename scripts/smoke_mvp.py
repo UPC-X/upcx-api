@@ -3,9 +3,14 @@
 import datetime
 import http.cookiejar
 import json
+import pathlib
 import urllib.request
 import uuid
 from smoke import API, PNG, Client, account, mail_code
+
+# The served contract must be the one in the repository, whatever its version.
+CONTRACT_VERSION = json.loads((pathlib.Path(__file__).resolve().parents[1] / 'docs' / 'openapi.json')
+                              .read_text(encoding='utf-8'))['info']['version']
 
 
 def code_login_check():
@@ -56,8 +61,80 @@ def photos_status_history_check():
     assert buyer.call('/students/'+seller.me['id'])['rating_breakdown'] == {'1': 0, '2': 0, '3': 0, '4': 1, '5': 0}
 
 
+def transactions_check():
+    """v0.4: deal history after a cancellation, steps from a stale screen, answered receipts and continuous offers."""
+    seller, buyer, other = account('web'), account(), account()
+    meeting = (datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=1)).isoformat()
+    terms = {'price': 25, 'campus': 'Monterrico', 'meetingPoint': 'Biblioteca', 'meetingAt': meeting}
+    item = {'title': 'Calculadora v0.4 '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética', 'price': 25,
+            'campus': 'Monterrico', 'category': 'Tecnología', 'condition': 'Usado', 'imageId': seller.upload()}
+    single = seller.call('/listings', item)['id']
+    path = '/conversations/'+buyer.call('/listings/'+single+'/contact', {})['id']
+    first = buyer.call(path+'/deal', {**terms, 'price': 0})['deal']
+    assert first['revision'] == 1 and first['holds_reservation'] is False
+    assert [step['type'] for step in first['events']] == ['proposed']
+    seller.call(path+'/deal/accept', {'dealId': first['id'], 'revision': 1})
+    cancelled = seller.call(path+'/deal/cancel', {'dealId': first['id'], 'reason': 'Me cruzo con un examen'})
+    assert cancelled['deal']['status'] == 'cancelled' and cancelled['listing_status'] == 'available'
+    assert cancelled['deal']['events'][-1]['reason'] == 'Me cruzo con un examen'
+    seller.call(path+'/deal/cancel', {'dealId': first['id']})
+
+    # The thread takes a new proposal; with two deals, every step names the one its screen shows.
+    second = buyer.call(path+'/deal', terms)
+    deal = second['deal']['id']
+    assert [d['status'] for d in second['deal_history']] == ['proposed', 'cancelled']
+    assert seller.call(path+'/deal/accept', {}, status=409)['code'] == 'deal.id_required'
+    assert seller.call(path+'/deal/accept', {'dealId': first['id']}, status=409)['code'] == 'deal.closed'
+    buyer.call(path+'/deal', {**terms, 'meetingPoint': 'Patio', 'dealId': deal}, method='PUT')
+    assert seller.call(path+'/deal/accept', {'dealId': deal, 'revision': 1}, status=409)['code'] == 'deal.terms_changed'
+    agreed = seller.call(path+'/deal/accept', {'dealId': deal, 'revision': 2})['deal']
+    assert agreed['status'] == 'agreed' and agreed['holds_reservation'] is True
+    assert buyer.call(path+'/deal/no-show', {'dealId': deal}, status=409)['code'] == 'deal.no_show_too_early'
+
+    # The receiver answers the receipt once; a correction keeps the receipt it corrects.
+    receipts = path+'/payment-evidences'
+    buyer.multipart(receipts, fields={'dealId': deal, 'amount': '1e2'}, status=400)
+    sent = buyer.multipart(receipts, fields={'dealId': deal, 'method': 'yape', 'amount': '25.00', 'reference': '4821'})
+    assert sent['status'] == 'sent' and sent['method'] == 'yape' and sent['reference'] == '4821'
+    assert buyer.call('/payment-evidences/'+sent['id']+'/received', {}, status=403)['code'] == 'evidence.own'
+    other.call('/payment-evidences/'+sent['id']+'/disputed', {}, status=403)
+    disputed = seller.call('/payment-evidences/'+sent['id']+'/disputed', {'note': 'No veo el abono'})
+    assert disputed['status'] == 'disputed' and disputed['reviewed_by'] == seller.me['id']
+    correction = buyer.multipart(receipts, fields={'dealId': deal, 'method': 'yape', 'amount': '25.00', 'replacesId': sent['id']})
+    assert correction['replaces_id'] == sent['id']
+    assert seller.call('/payment-evidences/'+correction['id']+'/received', {})['status'] == 'received'
+    stored = seller.call(receipts)
+    assert [r['id'] for r in stored] == [sent['id'], correction['id']] and stored[0]['replaced_by'] == correction['id']
+    buyer.call(path+'/deal/confirm', {'dealId': deal})
+    done = seller.call(path+'/deal/confirm', {'dealId': deal})
+    assert done['deal']['status'] == 'completed' and done['listing_status'] == 'sold'
+    assert buyer.call(path+'/deal', terms, status=409)['code'] == 'listing.unavailable'
+    assert buyer.call(path+'/reviews', {'rating': 4}, status=409)['code'] == 'deal.id_required'
+    assert buyer.call(path+'/reviews', {'rating': 4, 'dealId': deal})['reviews'][0]['comment'] is None
+
+    # A continuous offer serves several buyers and repeat purchases without being reserved or sold.
+    offer = {'title': 'Tutoría v0.4 '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética', 'price': 15,
+             'campus': 'Monterrico', 'category': 'Otros', 'type': 'tutoring', 'continuous': True, 'imageId': seller.upload()}
+    tutoring = seller.call('/listings', offer)['id']
+    assert seller.call('/listings/'+tutoring+'/status', {'status': 'sold'}, method='PUT', status=409)['code'] == 'listing.continuous_not_sold'
+    mine = '/conversations/'+buyer.call('/listings/'+tutoring+'/contact', {})['id']
+    theirs = '/conversations/'+other.call('/listings/'+tutoring+'/contact', {})['id']
+    for thread, student in ((mine, buyer), (theirs, other)):
+        student.call(thread+'/deal', {**terms, 'price': 15})
+        agreed = seller.call(thread+'/deal/accept', {})
+        assert agreed['deal']['status'] == 'agreed' and agreed['deal']['holds_reservation'] is False
+    assert buyer.multipart(mine+'/payment-evidences', fields={'amount': '15'})['amount'] == 15
+    buyer.call(mine+'/deal/confirm', {})
+    seller.call(mine+'/deal/confirm', {})
+    again = buyer.call(mine+'/deal', {**terms, 'price': 15})
+    assert again['continuous'] is True and again['listing_status'] == 'available'
+    assert [d['status'] for d in again['deal_history']] == ['proposed', 'completed']
+    profile = other.call('/students/'+seller.me['id'])
+    assert profile['sales_count'] == 2 and profile['no_show_declarations'] == 0
+
+
 def main():
-    assert Client().call('/openapi.json')['info']['version'] == '0.3.1'
+    assert Client().call('/openapi.json')['info']['version'] == CONTRACT_VERSION
     code_login_check()
     seller, buyer, stranger = account('web'), account(), account()
     image = seller.upload()
@@ -152,7 +229,8 @@ def main():
     assert isinstance(seller.call(path)['messages'], list)
     buyer.call('/students/'+str(uuid.uuid4()), status=404)
     photos_status_history_check()
-    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers and history.')
+    transactions_check()
+    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts and continuous offers.')
 
 
 if __name__ == '__main__':

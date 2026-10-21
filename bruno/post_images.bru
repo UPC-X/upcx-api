@@ -1,0 +1,19 @@
+meta {
+  name: post_images
+  type: http
+  seq: 128
+}
+post {
+  url: {{baseUrl}}/images
+  body: json
+  auth: bearer
+}
+body:json {
+  {}
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}

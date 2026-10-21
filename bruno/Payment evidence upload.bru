@@ -1,0 +1,31 @@
+meta {
+  name: Payment evidence upload
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/payment-evidences
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:multipart-form {
+  file: @file()
+  method: yape
+  amount: 40.00
+  reference: 4821
+  dealId: {{dealId}}
+}
+
+docs {
+  Elegir en `file` una imagen JPEG o PNG sintética. `method`, `amount` y `reference` son opcionales; para corregir un comprobante propio, agregar `replacesId`.
+}

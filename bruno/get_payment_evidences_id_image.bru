@@ -1,0 +1,16 @@
+meta {
+  name: get_payment_evidences_id_image
+  type: http
+  seq: 131
+}
+get {
+  url: {{baseUrl}}/payment-evidences/{id}/image
+  body: none
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}

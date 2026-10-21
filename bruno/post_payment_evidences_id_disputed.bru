@@ -1,0 +1,19 @@
+meta {
+  name: post_payment_evidences_id_disputed
+  type: http
+  seq: 133
+}
+post {
+  url: {{baseUrl}}/payment-evidences/{id}/disputed
+  body: json
+  auth: bearer
+}
+body:json {
+  {}
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}
