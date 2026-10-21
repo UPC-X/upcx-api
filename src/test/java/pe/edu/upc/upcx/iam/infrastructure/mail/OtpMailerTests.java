@@ -14,7 +14,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.UUID;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -47,8 +49,8 @@ class OtpMailerTests {
             .andExpect(content().contentType(MediaType.APPLICATION_JSON))
             .andExpect(content().json("""
                 {"from":"UPC-X <acceso@example.test>","to":["synthetic@upc.edu.pe"],
-                 "subject":"UPC-X · Verifica tu correo",
-                 "text":"Tu código UPC-X es: 123456\nVence en 10 minutos. No lo compartas.\nSi no lo pediste, ignora este correo: sin este código nadie puede usar tu cuenta."}
+                 "subject":"UPC-X · Verify your email",
+                 "text":"Your UPC-X code is: 123456\nIt expires in 10 minutes. Do not share it.\nIf you did not request it, ignore this email: without this code nobody can use your account."}
                 """))
             .andRespond(withSuccess("{\"id\":\"provider-id\"}", MediaType.APPLICATION_JSON));
 
@@ -94,8 +96,8 @@ class OtpMailerTests {
         verify(sender).send(sent.capture());
         assertThat(sent.getValue().getFrom()).isEqualTo(SENDER);
         assertThat(sent.getValue().getTo()).containsExactly(RECIPIENT);
-        assertThat(sent.getValue().getSubject()).isEqualTo("UPC-X · Recupera tu acceso");
-        assertThat(sent.getValue().getText()).contains("654321", "10 minutos");
+        assertThat(sent.getValue().getSubject()).isEqualTo("UPC-X · Recover your access");
+        assertThat(sent.getValue().getText()).contains("654321", "10 minutes");
     }
 
     @Test
@@ -128,6 +130,21 @@ class OtpMailerTests {
         assertThatThrownBy(() -> new ResendOtpMailer(RestClient.create(), "synthetic-key", SENDER,
             "http://remote.example.test/emails"))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("HTTPS");
+    }
+
+    @Test
+    void spanishRequestsKeepTheSpanishCodeEmail() {
+        LocaleContextHolder.setLocale(Locale.forLanguageTag("es-419"));
+        try {
+            var sender = mock(JavaMailSender.class);
+            new SmtpOtpMailer(sender, SENDER).send(UUID.randomUUID(), RECIPIENT, "login", "111111");
+            var sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+            verify(sender).send(sent.capture());
+            assertThat(sent.getValue().getSubject()).isEqualTo("UPC-X · Tu código de acceso");
+            assertThat(sent.getValue().getText()).contains("111111", "10 minutos");
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
     }
 
     private static void assertUnavailable(Runnable action) {

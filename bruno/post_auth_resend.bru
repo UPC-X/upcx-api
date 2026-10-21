@@ -1,0 +1,16 @@
+meta {
+  name: post_auth_resend
+  type: http
+  seq: 105
+}
+post {
+  url: {{baseUrl}}/auth/resend
+  body: json
+  auth: none
+}
+body:json {
+  {}
+}
+headers {
+  X-UPCX-Client: mobile
+}

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.6.0",
-    "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de la API usan {message, code}: message es el texto para mostrar y code, su clave estable, que no cambia con el idioma. Los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
+    "version": "0.7.0",
+    "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body."
   },
   "servers": [
     {
@@ -235,6 +235,18 @@
           }
         }
       },
+      "LabeledValues": {
+        "type": "array",
+        "description": "Display labels for the stored values. The value is what clients send and what the database keeps.",
+        "items": {
+          "type": "object",
+          "required": ["value", "label"],
+          "properties": {
+            "value": { "type": "string" },
+            "label": { "type": "string" }
+          }
+        }
+      },
       "Meta": {
         "type": "object",
         "required": [
@@ -269,9 +281,13 @@
               "type": "string"
             }
           },
+          "campus_options": { "$ref": "#/components/schemas/LabeledValues" },
+          "category_options": { "$ref": "#/components/schemas/LabeledValues" },
+          "condition_options": { "$ref": "#/components/schemas/LabeledValues" },
+          "type_options": { "$ref": "#/components/schemas/LabeledValues" },
           "suggested_meeting_points": {
             "type": "object",
-            "description": "Puntos de encuentro sugeridos por campus. Son atajos para el formulario, no lugares oficiales.",
+            "description": "Suggested meeting points by campus. They are form shortcuts, not official places.",
             "additionalProperties": {
               "type": "array",
               "items": {

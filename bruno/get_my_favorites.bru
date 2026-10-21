@@ -1,0 +1,16 @@
+meta {
+  name: get_my_favorites
+  type: http
+  seq: 113
+}
+get {
+  url: {{baseUrl}}/me/favorites
+  body: none
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}

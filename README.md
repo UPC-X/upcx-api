@@ -19,7 +19,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI 0.6.0](docs/openapi.json) incluye 51 operaciones con cuerpos, respuestas, errores y autenticación. Colección local: `bruno/`.
+[OpenAPI 0.7.0](docs/openapi.json) incluye 51 operaciones con cuerpos, respuestas, errores y autenticación. El mismo contrato se abre en el navegador en `/api/docs`. Colección local: `bruno/`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
@@ -101,7 +101,23 @@ Para conservar fotos locales existentes al cambiar a R2, copiarlas previamente a
 
 Antes de promover V8 y V9 (contrato 0.4.0), crear una rama o un respaldo de Neon y ensayar su restauración: el rollback de Render reutiliza un artefacto anterior, pero no revierte migraciones. Web y móvil del mismo corte se promueven junto con la API.
 
-Siguiente incremento: documentación interactiva y tareas de operación. El inglés por defecto ya está activo.
+`/api/meta` conserva los valores guardados (`campuses`, `categories`, `conditions`, `types`) y agrega `*_options` con `value` y `label` según `Accept-Language`. El correo del código usa ese mismo idioma.
+
+Al arrancar, y cada seis horas, se borran sesiones y códigos vencidos y notificaciones leídas de más de 90 días. Un acuerdo `agreed` sin confirmaciones, siete días después del encuentro, pasa a `cancelled`, libera la reserva, deja un evento `expired` sin actor y avisa a las dos personas (`deal_expired`).
+
+Consultas de solo lectura para el embudo, sobre datos sintéticos o de producción según el entorno:
+
+```sql
+SELECT date_trunc('week', created_at) AS week,
+ count(*) FILTER (WHERE type='proposed') AS proposals,
+ count(*) FILTER (WHERE type='accepted') AS agreements,
+ count(*) FILTER (WHERE type='confirmed') AS confirmations,
+ count(*) FILTER (WHERE type='expired') AS expirations
+FROM deal_events GROUP BY 1 ORDER BY 1;
+SELECT kind, count(*) FROM notifications GROUP BY kind ORDER BY count(*) DESC;
+```
+
+Los logs incluyen `[req:...]` y la respuesta lleva `X-Request-Id`. SpotBugs con FindSecBugs, y PMD/CPD, publican reportes en la CI sin frenar el build.
 
 ## Límites por estudiante
 

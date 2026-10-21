@@ -1,0 +1,16 @@
+meta {
+  name: get_listing
+  type: http
+  seq: 110
+}
+get {
+  url: {{baseUrl}}/listings/{id}
+  body: none
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}

@@ -1,0 +1,16 @@
+meta {
+  name: get_conversations_id_payment_evidences
+  type: http
+  seq: 130
+}
+get {
+  url: {{baseUrl}}/conversations/{id}/payment-evidences
+  body: none
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}
