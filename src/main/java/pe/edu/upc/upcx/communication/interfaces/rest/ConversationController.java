@@ -1,6 +1,7 @@
 package pe.edu.upc.upcx.communication.interfaces.rest;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,14 +33,23 @@ public class ConversationController {
     @PostMapping("/listings/{id}/contact") Object contact(HttpServletRequest req, @PathVariable UUID id) {
         var buyer = iam.currentStudentId(req); commands.contact(buyer, id); return queries.opened(id, buyer);
     }
-    @GetMapping("/conversations") Object conversations(HttpServletRequest req, @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
-        return queries.inbox(iam.currentStudentId(req), new Pagination(limit, offset));
+    @GetMapping("/conversations") Object conversations(HttpServletRequest req, HttpServletResponse res,
+        @RequestParam(name="listing_id", required=false) UUID listingId, @RequestParam(defaultValue="false") boolean unread,
+        @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
+        var result = queries.inboxPage(iam.currentStudentId(req), listingId, unread, new Pagination(limit, offset));
+        res.setHeader("X-Total-Count", String.valueOf(result.total()));
+        return result.items();
     }
-    @GetMapping("/conversations/{id}") Object conversation(HttpServletRequest req, @PathVariable UUID id) { return queries.detail(iam.currentStudentId(req), id); }
+    @GetMapping("/conversations/{id}") Object conversation(HttpServletRequest req, @PathVariable UUID id,
+        @RequestParam(name="include_messages", defaultValue="true") boolean includeMessages) { return queries.detail(iam.currentStudentId(req), id, includeMessages); }
+    @GetMapping("/conversations/{id}/messages") Object messages(HttpServletRequest req, @PathVariable UUID id,
+        @RequestParam(required=false) UUID after, @RequestParam(defaultValue="100") int limit) {
+        return queries.messages(iam.currentStudentId(req), id, after, new Pagination(limit, 0));
+    }
     @PostMapping("/conversations/{id}/read") Object read(HttpServletRequest req, @PathVariable UUID id) {
         commands.markRead(iam.currentStudentId(req), id); return messages.body("conversation.read");
     }
     @PostMapping("/conversations/{id}/messages") Object message(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody MessageResource resource) {
-        var sender = iam.currentStudentId(req); commands.post(sender, id, resource.content()); return queries.detail(sender, id);
+        var sender = iam.currentStudentId(req); commands.post(sender, id, resource.content(), resource.clientId()); return queries.detail(sender, id);
     }
 }

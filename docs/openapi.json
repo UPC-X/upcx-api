@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "API compartida por web y app. Entradas JSON usan camelCase; filas de respuesta usan snake_case. Web usa cookie HttpOnly y solicitudes con credenciales; móvil usa bearer token. Toda mutación exige X-UPCX-Client: web o mobile. El pago ocurre fuera de la API; la evidencia opcional no verifica ni procesa pagos. Los errores de la API usan {message, code}: message es el texto para mostrar y code, su clave estable, que no cambia con el idioma. Los rechazos de CORS o de la capa HTTP pueden devolver texto u otro cuerpo."
   },
   "servers": [
@@ -341,6 +341,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Clave de reintento opcional por emisor y conversación. Repetirla con el mismo contenido conserva un único mensaje; con otro contenido responde 409."
           }
         }
       },
@@ -543,7 +549,8 @@
           "reserved_deal_id",
           "type",
           "continuous",
-          "image_ids"
+          "image_ids",
+          "is_favorite"
         ],
         "properties": {
           "id": {
@@ -639,6 +646,10 @@
           },
           "continuous": {
             "type": "boolean"
+          },
+          "is_favorite": {
+            "type": "boolean",
+            "description": "Indica si el estudiante autenticado guardó este aviso."
           }
         },
         "description": "Respuesta de publicación. La URL de la foto es /api/images/{image_id}."
@@ -661,7 +672,8 @@
           "seller_name",
           "type",
           "continuous",
-          "image_ids"
+          "image_ids",
+          "is_favorite"
         ],
         "properties": {
           "id": {
@@ -760,6 +772,10 @@
           },
           "continuous": {
             "type": "boolean"
+          },
+          "is_favorite": {
+            "type": "boolean",
+            "description": "Indica si el estudiante autenticado guardó este aviso."
           }
         }
       },
@@ -782,7 +798,8 @@
           "favorited_at",
           "type",
           "continuous",
-          "image_ids"
+          "image_ids",
+          "is_favorite"
         ],
         "properties": {
           "type": {
@@ -885,6 +902,10 @@
           "favorited_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "is_favorite": {
+            "type": "boolean",
+            "description": "Indica si el estudiante autenticado guardó este aviso."
           }
         }
       },
@@ -991,7 +1012,8 @@
           "conversation_id",
           "sender_id",
           "content",
-          "created_at"
+          "created_at",
+          "client_id"
         ],
         "properties": {
           "id": {
@@ -1013,6 +1035,12 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "client_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Clave de reintento enviada por el cliente; null para mensajes sin clave."
           }
         }
       },
@@ -1342,7 +1370,8 @@
           "sales_count",
           "no_show_declarations",
           "reviews",
-          "rating_breakdown"
+          "rating_breakdown",
+          "active_listings_count"
         ],
         "properties": {
           "id": {
@@ -1425,6 +1454,11 @@
                 "minimum": 0
               }
             }
+          },
+          "active_listings_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Avisos del estudiante con estado available o reserved, antes de paginar."
           }
         }
       },
@@ -1944,6 +1978,112 @@
           }
         },
         "description": "Un paso de un participante sobre el acuerdo. Los acuerdos anteriores a 0.4.0 registran solo los pasos posteriores."
+      },
+      "Notification": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "deal_id",
+          "conversation_id",
+          "actor_id",
+          "actor_name",
+          "listing_title",
+          "read_at",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "deal_proposed",
+              "deal_revised",
+              "deal_agreed",
+              "deal_cancelled",
+              "deal_no_show",
+              "payment_evidence_sent",
+              "payment_evidence_received",
+              "payment_evidence_disputed",
+              "deal_completed",
+              "review_received"
+            ]
+          },
+          "deal_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actor_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "listing_title": {
+            "type": "string",
+            "nullable": true
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "Aviso propio persistido junto con la acción de dominio. Los mensajes de chat se cuentan como no leídos y no generan avisos."
+      },
+      "ReadNotifications": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Identificadores propios que se marcan como leídos. Sin ids se marcan todos los avisos propios; una lista vacía no cambia nada. Los identificadores ajenos no se modifican.",
+            "maxItems": 100,
+            "nullable": true
+          }
+        }
+      },
+      "InboxSummary": {
+        "type": "object",
+        "required": [
+          "unread_notifications",
+          "unread_conversations",
+          "unread_messages"
+        ],
+        "properties": {
+          "unread_notifications": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unread_conversations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unread_messages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "description": "Conteos exactos del estudiante autenticado, sin depender de una página de resultados. Las conversaciones no leídas tienen al menos un mensaje de la contraparte pendiente de lectura."
       }
     },
     "parameters": {
@@ -2662,6 +2802,16 @@
           },
           {
             "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "in": "query",
+            "name": "seller_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Filtra los avisos activos por su vendedor."
           }
         ],
         "description": "El catálogo activo incluye available y reserved; excluye sold y withdrawn. Los avisos vendidos permanecen accesibles en su detalle, favoritos e historial del propietario."
@@ -2898,6 +3048,15 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de registros propios que cumplen los filtros, sin considerar limit y offset.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
             }
           },
           "400": {
@@ -2916,6 +3075,22 @@
           },
           {
             "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "available",
+                "paused",
+                "reserved",
+                "sold",
+                "withdrawn"
+              ]
+            },
+            "description": "Sin estado devuelve todas las publicaciones propias."
           }
         ],
         "description": "Incluye avisos retirados, reservados y vendidos."
@@ -2935,6 +3110,15 @@
                   "items": {
                     "$ref": "#/components/schemas/FavoriteListing"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de registros propios que cumplen los filtros, sin considerar limit y offset.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               }
             }
@@ -3226,6 +3410,15 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de registros propios que cumplen los filtros, sin considerar limit y offset.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
             }
           },
           "400": {
@@ -3244,6 +3437,26 @@
           },
           {
             "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "in": "query",
+            "name": "listing_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Filtra los hilos propios de este aviso."
+          },
+          {
+            "in": "query",
+            "name": "unread",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "true devuelve solo hilos con mensajes pendientes de la contraparte."
           }
         ]
       }
@@ -3271,14 +3484,27 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
           }
         },
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
+          },
+          {
+            "in": "query",
+            "name": "include_messages",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            },
+            "description": "false conserva los metadatos, acuerdos y reseñas y devuelve messages vacío para el polling incremental."
           }
         ],
-        "description": "Solo participantes. Devuelve hasta los últimos 200 mensajes en orden cronológico, el acuerdo actual o null y el historial de acuerdos de la conversación."
+        "description": "Solo participantes. Devuelve hasta los últimos 200 mensajes en orden cronológico, el acuerdo actual o null y el historial de acuerdos de la conversación. include_messages=false devuelve messages: [] sin descargar el historial del chat."
       }
     },
     "/conversations/{id}/read": {
@@ -3343,6 +3569,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
           }
         },
         "parameters": [
@@ -3362,7 +3591,58 @@
               }
             }
           }
-        }
+        },
+        "description": "clientId es opcional. La clave se limita al emisor y a la conversación: el reintento con el mismo contenido no duplica el mensaje ni su actividad; reutilizarla con otro contenido responde 409."
+      },
+      "get": {
+        "summary": "Consultar mensajes nuevos de una conversación propia",
+        "operationId": "get_conversations_id_messages",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Cursor exclusivo: el id de un mensaje del mismo hilo. Un cursor desconocido o de otro hilo responde 400."
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MessageRecord"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "description": "Solo participantes. Devuelve hasta limit mensajes en orden ascendente estable (created_at,id), posteriores al cursor exclusivo after. Sin cursor empieza por los más antiguos. No marca el hilo como leído."
       }
     },
     "/conversations/{id}/deal": {
@@ -4177,6 +4457,131 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        }
+      }
+    },
+    "/me/notifications": {
+      "get": {
+        "summary": "Consultar notificaciones propias",
+        "operationId": "get_my_notifications",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "in": "query",
+            "name": "unread",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "true devuelve solo notificaciones sin read_at."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Notification"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total de notificaciones propias que cumplen unread, antes de paginar.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "description": "Notificaciones propias en orden descendente estable (created_at,id). No marca las notificaciones como leídas."
+      }
+    },
+    "/me/notifications/read": {
+      "post": {
+        "summary": "Marcar notificaciones propias como leídas",
+        "operationId": "read_my_notifications",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadNotifications"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "description": "Sin cuerpo o sin ids marca todas las notificaciones propias. Con ids solo modifica las que pertenecen al estudiante. Repetir la lectura conserva read_at; ids vacío no cambia nada."
+      }
+    },
+    "/me/summary": {
+      "get": {
+        "summary": "Consultar contadores exactos de notificaciones y chat",
+        "operationId": "get_my_summary",
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
           },
           "403": {
             "$ref": "#/components/responses/Error403"

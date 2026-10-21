@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.upc.upcx.communication.interfaces.acl.CommunicationContextFacade;
@@ -11,6 +12,7 @@ import pe.edu.upc.upcx.communication.interfaces.acl.ConversationParticipants;
 import pe.edu.upc.upcx.marketplace.interfaces.acl.ListingAvailability;
 import pe.edu.upc.upcx.marketplace.interfaces.acl.MarketplaceContextFacade;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
+import pe.edu.upc.upcx.shared.domain.model.events.NotificationRequested;
 import pe.edu.upc.upcx.transactions.domain.model.aggregates.Deal;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealTerms;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.Participant;
@@ -25,13 +27,15 @@ public class DealCommandService {
     private final CommunicationContextFacade communication;
     private final MarketplaceContextFacade marketplace;
     private final DealRepository deals;
+    private final ApplicationEventPublisher events;
     private final int maxUnsuccessful;
     private final Duration noShowWait;
 
-    public DealCommandService(CommunicationContextFacade communication, MarketplaceContextFacade marketplace, DealRepository deals,
+    public DealCommandService(CommunicationContextFacade communication, MarketplaceContextFacade marketplace, DealRepository deals, ApplicationEventPublisher events,
                               @Value("${upcx.deals.max-unsuccessful:3}") int maxUnsuccessful,
                               @Value("${upcx.deals.no-show-wait:15m}") Duration noShowWait) {
         this.communication = communication; this.marketplace = marketplace; this.deals = deals;
+        this.events = events;
         this.maxUnsuccessful = maxUnsuccessful; this.noShowWait = noShowWait;
     }
 
@@ -44,8 +48,10 @@ public class DealCommandService {
         if (!listing.isAvailable()) throw DomainException.conflict("listing.unavailable");
         if (deals.countUnsuccessful(conversationId) >= maxUnsuccessful) throw DomainException.conflict("deal.attempts_exhausted");
         terms.requireFitFor(listing.campus(), Instant.now());
-        deals.insert(Deal.propose(conversationId, participant(conversation, student), terms));
+        var deal = Deal.propose(conversationId, participant(conversation, student), terms);
+        deals.insert(deal);
         communication.recordActivity(conversationId);
+        notifyOther(student, conversation, deal, "deal_proposed");
     }
 
     @Transactional
@@ -60,6 +66,7 @@ public class DealCommandService {
         // New terms need a new acceptance, so a reservation this deal held is given back.
         marketplace.release(step.listing().id(), deal.id());
         communication.recordActivity(conversationId);
+        notifyOther(student, step.conversation(), deal, "deal_revised");
     }
 
     /** The revision a participant's screen shows, if given, must still be the deal's. */
@@ -74,6 +81,7 @@ public class DealCommandService {
         deals.save(deal);
         if (agreed) marketplace.reserve(step.listing().id(), deal.id());
         communication.recordActivity(conversationId);
+        if (agreed) notifyOther(student, step.conversation(), deal, "deal_agreed");
     }
 
     @Transactional
@@ -86,6 +94,7 @@ public class DealCommandService {
         deals.save(deal);
         if (completed) marketplace.completeSale(step.listing().id(), deal.id());
         communication.recordActivity(conversationId);
+        if (completed) notifyOther(student, step.conversation(), deal, "deal_completed");
     }
 
     /** Cancelling a cancelled deal changes nothing. */
@@ -97,6 +106,7 @@ public class DealCommandService {
         deals.save(deal);
         marketplace.release(step.listing().id(), deal.id());
         communication.recordActivity(conversationId);
+        notifyOther(student, step.conversation(), deal, "deal_cancelled");
     }
 
     @Transactional
@@ -107,15 +117,21 @@ public class DealCommandService {
         deals.save(deal);
         marketplace.release(step.listing().id(), deal.id());
         communication.recordActivity(conversationId);
+        notifyOther(student, step.conversation(), deal, "deal_no_show");
     }
 
-    private record Step(Participant participant, ListingAvailability listing, Deal deal) {}
+    private void notifyOther(UUID actor, ConversationParticipants conversation, Deal deal, String kind) {
+        var recipient = conversation.isBuyer(actor) ? conversation.sellerId() : conversation.buyerId();
+        events.publishEvent(new NotificationRequested(recipient, kind, conversation.id(), deal.id(), actor));
+    }
+
+    private record Step(Participant participant, ListingAvailability listing, Deal deal, ConversationParticipants conversation) {}
 
     private Step start(UUID student, UUID conversationId, UUID dealId) {
         var conversation = communication.participants(student, conversationId);
         var listing = marketplace.lockForCoordination(conversation.listingId());
         var deal = deals.findNamedForUpdate(conversationId, dealId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
-        return new Step(participant(conversation, student), listing, deal);
+        return new Step(participant(conversation, student), listing, deal, conversation);
     }
 
     private static Participant participant(ConversationParticipants conversation, UUID student) {

@@ -1,0 +1,19 @@
+meta {
+  name: Notifications
+  type: http
+  seq: 10
+}
+get {
+  url: {{baseUrl}}/api/me/notifications?limit=100&offset=0
+  body: none
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}
+docs {
+  `unread=true` filtra las no leídas. `X-Total-Count` cuenta las filas del filtro, incluso con una página pequeña.
+}

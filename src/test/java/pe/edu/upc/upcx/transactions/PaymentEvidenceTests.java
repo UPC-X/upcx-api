@@ -108,7 +108,7 @@ class PaymentEvidenceTests {
         when(deals.findNamedForUpdate(conversationId, null)).thenReturn(Optional.empty());
         var media = mock(MediaContextFacade.class);
         var evidences = mock(PaymentEvidenceRepository.class);
-        var evidence = new PaymentEvidenceCommandService(communication, new MarketplaceContextFacade(listings), media, deals, evidences);
+        var evidence = new PaymentEvidenceCommandService(communication, new MarketplaceContextFacade(listings), media, deals, evidences, event -> {});
         var error = assertThrows(DomainException.class, () -> evidence.upload(user, conversationId, null, null, PaymentDetails.of("yape", "30.00", null),
             new MockMultipartFile("file", "receipt.png", "image/png", SyntheticImages.encoded("png"))));
         assertEquals(DomainException.Kind.CONFLICT, error.kind());

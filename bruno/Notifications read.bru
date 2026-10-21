@@ -1,0 +1,22 @@
+meta {
+  name: Notifications read
+  type: http
+  seq: 11
+}
+post {
+  url: {{baseUrl}}/api/me/notifications/read
+  body: json
+  auth: bearer
+}
+auth:bearer {
+  token: {{token}}
+}
+headers {
+  X-UPCX-Client: mobile
+}
+body:json {
+  {}
+}
+docs {
+  Sin `ids` marca todas las propias. Para una selección, enviar `{"ids":["UUID"]}`. La lista vacía no cambia nada; ids ajenos se ignoran.
+}
