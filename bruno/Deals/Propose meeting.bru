@@ -1,0 +1,43 @@
+meta {
+  name: Propose meeting
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/deal
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "price": 60.0,
+    "campus": "Monterrico",
+    "meetingPoint": "Biblioteca",
+    "meetingAt": "{{meetingAt}}"
+  }
+}
+
+script:pre-request {
+  bru.setVar("meetingAt", new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString());
+}
+
+script:post-response {
+  if (res.getStatus() === 200) {
+    bru.setVar("dealId", res.getBody().deal.id);
+    bru.setVar("revision", res.getBody().deal.revision);
+  }
+}
+
+docs {
+  El encuentro es mañana, en el campus del aviso. Quien propone queda aceptado; la contraparte usa Accept meeting.
+}

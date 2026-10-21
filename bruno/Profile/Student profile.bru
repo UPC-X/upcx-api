@@ -1,0 +1,23 @@
+meta {
+  name: Student profile
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/students/{{studentId}}?limit=20&offset=0
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Me guarda `studentId`. La reputación cuenta la reseña más reciente de cada autor.
+}

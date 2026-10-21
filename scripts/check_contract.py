@@ -79,5 +79,38 @@ def check_document():
     print(f'PASS: OpenAPI references and {len(operation_ids)} operation schemas.')
 
 
+BRUNO = Path(__file__).resolve().parent.parent/'bruno'
+# Requests outside the contract that the collection keeps on purpose.
+BRUNO_EXTRA = {('get', '/actuator/health')}
+
+
+def check_bruno():
+    """The local collection holds exactly one request per contract operation."""
+    operations = {}
+    for template, methods in DOCUMENT['paths'].items():
+        for method in methods:
+            if method in ('get', 'post', 'put', 'delete', 'patch'):
+                parts = re.split(r'\{[^}]+\}', template)
+                expression = r'(?:\{\{\w+\}\}|[^/{}]+)'.join(re.escape(part) for part in parts)
+                operations[(method, template)] = (re.compile(expression), [])
+    for request in sorted(BRUNO.rglob('*.bru')):
+        found = re.search(r'^(get|post|put|delete|patch) \{\s*url: \{\{baseUrl\}\}(\S+)', request.read_text(encoding='utf-8'), re.MULTILINE)
+        if found is None:
+            continue
+        method, url = found.group(1), found.group(2).split('?', 1)[0]
+        if (method, url) in BRUNO_EXTRA:
+            continue
+        assert url.startswith('/api/'), f'{request.name}: {url} is outside /api'
+        matches = [key for key, (expression, _) in operations.items() if key[0] == method and expression.fullmatch(url[len('/api'):])]
+        assert len(matches) == 1, f'{request.name}: {method.upper()} {url} matches {matches}'
+        operations[matches[0]][1].append(request.name)
+    missing = [f'{m.upper()} {t}' for (m, t), (_, found) in operations.items() if not found]
+    repeated = {f'{m.upper()} {t}': found for (m, t), (_, found) in operations.items() if len(found) > 1}
+    assert not missing, f'Bruno lacks {missing}'
+    assert not repeated, f'Bruno repeats {repeated}'
+    print(f'PASS: Bruno has one request for each of the {len(operations)} operations.')
+
+
 if __name__ == '__main__':
     check_document()
+    check_bruno()

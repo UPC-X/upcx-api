@@ -1,0 +1,19 @@
+meta {
+  name: OpenAPI contract
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/openapi.json
+  body: none
+  auth: none
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  El mismo documento se lee en el navegador en `/api/docs`, sin enviar solicitudes.
+}

@@ -19,7 +19,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI 0.7.0](docs/openapi.json) incluye 51 operaciones con cuerpos, respuestas, errores y autenticación. El mismo contrato se abre en el navegador en `/api/docs`. Colección local: `bruno/`.
+[OpenAPI 0.7.1](docs/openapi.json) incluye 51 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
@@ -49,7 +49,7 @@ Monolito modular con los contextos del informe. Cada paquete `pe.edu.upc.upcx.<c
 
 | Contexto | Componente C4 | Rutas |
 |---|---|---|
-| `shared` | Entrada y seguridad | Cabecera de cliente, límite de intentos, CORS, errores, mensajes y `/api/openapi.json` |
+| `shared` | Entrada y seguridad | Cabecera de cliente, límite de intentos, CORS, errores, mensajes, `/api/openapi.json`, `/api/docs` y el planificador de mantenimiento |
 | `iam` | Identidad y perfil · adaptador de correo | `/api/auth/*`, `PUT /api/me/profile` |
 | `media` | Adaptador de medios | `/api/images` |
 | `marketplace` | Catálogo y disponibilidad | `/api/listings`, `/api/meta`, `/api/me/listings`, `/api/me/favorites` |
@@ -67,11 +67,12 @@ Los mensajes se resuelven por clave: `messages.properties` (inglés) y `messages
 
 ```bash
 ./mvnw verify
+python3 scripts/check_contract.py
 python3 scripts/smoke.py
 python3 scripts/smoke_mvp.py
 ```
 
-Maven necesita PostgreSQL. Los recorridos HTTP necesitan API y Mailpit; crean datos sintéticos en una base local/CI descartable. No ejecutarlos contra el despliegue compartido ni producción. CI verifica los cambios antes de promoverlos.
+`check_contract.py` valida el documento y comprueba que Bruno tenga exactamente una petición por operación. Maven necesita PostgreSQL. Los recorridos HTTP necesitan API y Mailpit; crean datos sintéticos en una base local/CI descartable. No ejecutarlos contra el despliegue compartido ni producción. CI verifica los cambios antes de promoverlos.
 
 `verify` incluye pruebas unitarias de los agregados (sin Spring ni base de datos) y los criterios de aceptación de las historias como escenarios Cucumber en `src/test/resources/features`, con etiquetas `@USxx`. Los escenarios recorren la API real con su cadena de seguridad sobre PostgreSQL; el reporte queda en `target/cucumber/acceptance.html`.
 
@@ -103,7 +104,7 @@ Antes de promover V8 y V9 (contrato 0.4.0), crear una rama o un respaldo de Neon
 
 `/api/meta` conserva los valores guardados (`campuses`, `categories`, `conditions`, `types`) y agrega `*_options` con `value` y `label` según `Accept-Language`. El correo del código usa ese mismo idioma.
 
-Al arrancar, y cada seis horas, se borran sesiones y códigos vencidos y notificaciones leídas de más de 90 días. Un acuerdo `agreed` sin confirmaciones, siete días después del encuentro, pasa a `cancelled`, libera la reserva, deja un evento `expired` sin actor y avisa a las dos personas (`deal_expired`).
+Al arrancar, y cada seis horas, cada contexto mantiene sus propios datos. `iam` borra las sesiones vencidas y los códigos vencidos hace más de un día: ese margen permite que un código de registro reenviado conserve el nombre y la contraseña elegidos. `communication` borra las notificaciones leídas hace más de 90 días; las no leídas se conservan. `transactions` vence, mediante el agregado `Deal`, los acuerdos `agreed` que nadie confirmó siete días después del encuentro (`upcx.deals.expiry-grace`): pasan a `cancelled`, liberan la reserva, registran el evento `expired` sin actor y avisan a ambas personas (`deal_expired`). Cada acuerdo vence en su propia transacción y respeta el bloqueo aviso → acuerdo. Una tarea que falla queda en el log y se reintenta en la siguiente ejecución, sin detener el arranque ni las demás tareas.
 
 Consultas de solo lectura para el embudo, sobre datos sintéticos o de producción según el entorno:
 
@@ -117,7 +118,7 @@ FROM deal_events GROUP BY 1 ORDER BY 1;
 SELECT kind, count(*) FROM notifications GROUP BY kind ORDER BY count(*) DESC;
 ```
 
-Los logs incluyen `[req:...]` y la respuesta lleva `X-Request-Id`. SpotBugs con FindSecBugs, y PMD/CPD, publican reportes en la CI sin frenar el build.
+Los logs incluyen `[req:...]` y cada respuesta lleva el mismo `X-Request-Id`, también los rechazos de CORS, del límite de intentos y de la cabecera de cliente. CORS lo expone para que la web pueda leerlo. SpotBugs con FindSecBugs, y PMD/CPD, publican reportes en la CI sin frenar el build.
 
 ## Límites por estudiante
 

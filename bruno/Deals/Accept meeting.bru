@@ -1,0 +1,30 @@
+meta {
+  name: Accept meeting
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/deal/accept
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "dealId": "{{dealId}}",
+    "revision": {{revision}}
+  }
+}
+
+docs {
+  Si el acuerdo se reprogramó después de leer `revision`, responde 409 `deal.terms_changed`.
+}

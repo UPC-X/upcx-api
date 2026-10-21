@@ -1,0 +1,19 @@
+meta {
+  name: Receipts
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/payment-evidences
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}

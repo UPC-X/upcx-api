@@ -1,0 +1,41 @@
+meta {
+  name: Publish listing
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/listings
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "title": "Calculadora científica sintética",
+    "description": "Aviso de prueba con datos sintéticos.",
+    "price": 60.0,
+    "campus": "Monterrico",
+    "category": "Tecnología",
+    "condition": "Usado",
+    "imageIds": [
+      "{{imageId}}"
+    ]
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("listingId", res.getBody().id);
+}
+
+docs {
+  Para una tutoría continua: `"type": "tutoring"`, `"continuous": true` y sin `condition`.
+}

@@ -1,0 +1,23 @@
+meta {
+  name: Notifications
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/me/notifications?limit=20&offset=0
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  `unread=true` filtra las no leídas. `deal_expired` no tiene actor: la genera el sistema.
+}

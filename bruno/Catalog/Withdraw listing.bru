@@ -1,0 +1,23 @@
+meta {
+  name: Withdraw listing
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/api/listings/{{listingId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Retiro lógico: conserva el historial. No procede con el aviso reservado, vendido o con acuerdos abiertos.
+}

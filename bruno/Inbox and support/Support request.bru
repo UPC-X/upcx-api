@@ -1,0 +1,30 @@
+meta {
+  name: Support request
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/support
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "subject": "Consulta sintética",
+    "body": "Necesito ayuda con la cuenta de demostración de UPC-X."
+  }
+}
+
+docs {
+  Devuelve el número y el estado del ticket. Cinco solicitudes por estudiante y hora; 429 incluye `Retry-After`.
+}

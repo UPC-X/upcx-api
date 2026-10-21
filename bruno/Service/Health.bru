@@ -1,0 +1,19 @@
+meta {
+  name: Health
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/actuator/health
+  body: none
+  auth: none
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Fuera del contrato: estado del proceso. `/actuator/health/readiness` también consulta la base.
+}

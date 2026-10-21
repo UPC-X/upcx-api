@@ -1,0 +1,23 @@
+meta {
+  name: Search listings
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/listings?q=calculadora&campus=Monterrico&sort=recent&limit=20&offset=0
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  `X-Total-Count` cuenta todos los avisos del filtro. `seller_id` muestra los avisos activos de un vendedor.
+}

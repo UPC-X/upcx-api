@@ -1,0 +1,29 @@
+meta {
+  name: Confirm delivery
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/deal/confirm
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "dealId": "{{dealId}}"
+  }
+}
+
+docs {
+  Cada parte confirma con su sesión; con las dos confirmaciones el acuerdo pasa a `completed`. Si nadie confirma en los siete días posteriores al encuentro, el sistema lo cancela (evento `expired`).
+}

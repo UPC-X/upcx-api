@@ -1,0 +1,23 @@
+meta {
+  name: My listings
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/me/listings?limit=20&offset=0
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  `status` filtra por estado; incluye avisos retirados, reservados y vendidos.
+}
