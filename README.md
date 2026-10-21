@@ -61,7 +61,7 @@ Las dependencias bajan en ese orden y solo cruzan fachadas `acl`. Para no formar
 
 `support` usa IAM para la identidad y la fachada de marketplace para bloquear y marcar un aviso. El índice parcial de V11 y el bloqueo de aviso protegen el reporte abierto contra envíos simultáneos. La recepción del reporte y su marca se revierten juntas si la transacción falla.
 
-Los mensajes se resuelven por clave: `messages.properties` (inglés) y `messages_es.properties`. Mientras web y móvil no envíen `Accept-Language`, la API responde siempre en es-419 (`spring.web.locale-resolver=fixed`). Los errores responden `{message, code}`: `code` es la clave del mensaje y no cambia con el idioma, así que los clientes deciden con ella.
+Los mensajes se resuelven por clave: `messages.properties` (inglés) y `messages_es.properties`. Sin `Accept-Language` la respuesta es en inglés. `es-419` selecciona el español. Los errores responden `{message, code}`: `code` es la clave del mensaje y no cambia con el idioma, así que los clientes deciden con ella.
 
 ## Verificar
 
@@ -101,7 +101,7 @@ Para conservar fotos locales existentes al cambiar a R2, copiarlas previamente a
 
 Antes de promover V8 y V9 (contrato 0.4.0), crear una rama o un respaldo de Neon y ensayar su restauración: el rollback de Render reutiliza un artefacto anterior, pero no revierte migraciones. Web y móvil del mismo corte se promueven junto con la API.
 
-Siguiente incremento: inglés por defecto cuando web y móvil envíen `Accept-Language`, documentación interactiva y tareas de operación.
+Siguiente incremento: documentación interactiva y tareas de operación. El inglés por defecto ya está activo.
 
 ## Límites por estudiante
 
