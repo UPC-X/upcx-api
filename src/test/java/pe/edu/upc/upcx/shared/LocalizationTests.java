@@ -53,7 +53,9 @@ class LocalizationTests {
             .andExpect(jsonPath("$.campuses[0]").value("Monterrico"))
             .andExpect(jsonPath("$.categories[0]").value("Tecnología"))
             .andExpect(jsonPath("$.campus_options[?(@.value=='Tecnología')]").doesNotExist())
-            .andExpect(jsonPath("$.category_options[?(@.value=='Tecnología')].label").value("Technology"));
+            .andExpect(jsonPath("$.category_options[?(@.value=='Tecnología')].label").value("Technology"))
+            .andExpect(jsonPath("$.suggested_meeting_point_options.Monterrico[0].value").value("Entrada principal"))
+            .andExpect(jsonPath("$.suggested_meeting_point_options.Monterrico[0].label").value("Main entrance"));
         mvc.perform(get("/api/meta").header("Accept-Language", "es-419"))
             .andExpect(jsonPath("$.category_options[?(@.value=='Tecnología')].label").value("Tecnología"));
     }

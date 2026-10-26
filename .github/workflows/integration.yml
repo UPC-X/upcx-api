@@ -1,0 +1,187 @@
+name: Verified release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      api_sha:
+        description: Exact 40-character API commit SHA
+        required: true
+      web_sha:
+        description: Exact 40-character web commit SHA
+        required: true
+      mobile_sha:
+        description: Exact 40-character mobile commit SHA
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: candidate-${{ inputs.api_sha }}-${{ inputs.web_sha }}-${{ inputs.mobile_sha }}
+  cancel-in-progress: false
+jobs:
+  integration:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: upcx
+          POSTGRES_USER: upcx
+          POSTGRES_PASSWORD: upcx-local-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U upcx -d upcx"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:v1.29
+        ports: ['1025:1025', '8025:8025']
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/upcx
+      DB_USER: upcx
+      DB_PASSWORD: upcx-local-only
+      MAIL_HOST: localhost
+      MAIL_PORT: '1025'
+      COOKIE_SECURE: 'false'
+      WEB_ORIGIN: http://127.0.0.1:4200,http://localhost:4200
+      MEDIA_STORAGE: local
+      MAIL_PROVIDER: smtp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          persist-credentials: false
+      - name: Validate immutable inputs
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+          MOBILE_SHA: ${{ inputs.mobile_sha }}
+        run: python3 control/scripts/release_control.py refs "$API_SHA" "$WEB_SHA" "$MOBILE_SHA"
+      - uses: actions/checkout@v4
+        with:
+          repository: UPC-X/upcx-api
+          ref: ${{ inputs.api_sha }}
+          path: api
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: UPC-X/upcx-web
+          ref: ${{ inputs.web_sha }}
+          token: ${{ secrets.REPOS_READ_TOKEN }}
+          path: web
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: UPC-X/upcx-mobile
+          ref: ${{ inputs.mobile_sha }}
+          token: ${{ secrets.REPOS_READ_TOKEN }}
+          path: mobile
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: api/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Test release controls without network
+        run: python3 -m unittest discover -s control/scripts -p 'test_*.py'
+      - name: API verification and published contract
+        working-directory: api
+        run: |
+          chmod +x mvnw
+          ./mvnw -B verify
+          python3 -m pip install -r scripts/requirements-test.txt
+          python3 scripts/check_contract.py
+      - name: Web quality and production preview exclusion
+        working-directory: web
+        run: |
+          npm ci
+          npm run format:check
+          npm test
+          npm run build
+          node scripts/check-preview-build.mjs
+          npx playwright install --with-deps chromium
+      - name: Install pinned Flutter SDK
+        working-directory: mobile
+        run: |
+          git clone --depth 1 --branch "$(cat .flutter-version)" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+      - name: Mobile quality and QA compile
+        working-directory: mobile
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed lib test tool
+          flutter analyze
+          flutter test
+          flutter build apk --debug --flavor qa --dart-define=API_URL=https://api-staging.upcx.tech
+      - name: Start disposable API
+        working-directory: api
+        run: |
+          java -jar target/upcx-api-*.jar > "$RUNNER_TEMP/upcx-api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/upcx-api.pid"
+          python3 - <<'PY'
+          import time, urllib.request
+          for attempt in range(90):
+              try:
+                  with urllib.request.urlopen('http://localhost:8080/actuator/health/readiness', timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  pass
+              time.sleep(1)
+          else:
+              raise SystemExit('Disposable API did not become ready')
+          PY
+      - name: API HTTP smoke and private synthetic handoff
+        working-directory: api
+        env:
+          UPCX_VALIDATE_CONTRACT: '1'
+          UPCX_TEST_HANDOFF: ${{ runner.temp }}/upcx-test-handoff.json
+        run: |
+          python3 scripts/smoke.py
+          python3 scripts/smoke_mvp.py
+      - name: Actual Android HTTP client against the same API
+        working-directory: mobile
+        env:
+          API_URL: http://127.0.0.1:8080
+          UPCX_TEST_HANDOFF: ${{ runner.temp }}/upcx-test-handoff.json
+        run: dart run tool/api_smoke.dart
+      - name: Real web API flows on desktop and mobile viewport
+        working-directory: web
+        env:
+          UPCX_LIVE_API: '1'
+        run: npm run test:e2e
+      - name: Seal candidate after every check passed
+        run: python3 control/scripts/release_control.py candidate --root . --output evidence/candidate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate
+          path: evidence/candidate.json
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+      - name: Publish only selected synthetic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-reports
+          path: |
+            api/target/site/jacoco/
+            api/target/cucumber/
+            api/target/spotbugsXml.xml
+            api/target/pmd.xml
+            api/target/cpd.xml
+            web/test-results/
+          retention-days: 30
+          if-no-files-found: warn
+          overwrite: true
+      - name: Remove private handoff and stop local API
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/upcx-test-handoff.json"
+          if [ -f "$RUNNER_TEMP/upcx-api.pid" ]; then kill "$(cat "$RUNNER_TEMP/upcx-api.pid")" || true; fi

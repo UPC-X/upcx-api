@@ -45,6 +45,8 @@ class CorsOriginTests {
         MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         mvc.perform(get("/api/meta").header("Origin", "http://localhost:4200"))
             .andExpect(status().isOk())
-            .andExpect(header().string("Access-Control-Expose-Headers", containsString("X-Total-Count")));
+            .andExpect(header().string("Access-Control-Expose-Headers", containsString("X-Total-Count")))
+            .andExpect(header().string("Access-Control-Expose-Headers", containsString("Retry-After")))
+            .andExpect(header().string("Access-Control-Expose-Headers", containsString("X-Request-Id")));
     }
 }

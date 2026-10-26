@@ -37,3 +37,7 @@ build/
 !.env.example
 uploads/
 __pycache__/
+gha-creds-*.json
+*.jks
+*.keystore
+.release-secrets/

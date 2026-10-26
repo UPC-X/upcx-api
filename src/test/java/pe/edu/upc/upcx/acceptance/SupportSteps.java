@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpMethod;
 
-/** US28 and the authenticated part of US50, through real HTTP and participant authorization. */
+/** US28 and US50, through real HTTP and participant authorization. */
 public class SupportSteps {
     private final ScenarioWorld world;
     private final CoordinationSteps coordination;
@@ -66,6 +66,20 @@ public class SupportSteps {
     @When("{word} contacts support about {string} saying {string}")
     public void contactsSupport(String student, String subject, String body) throws Exception {
         world.call(HttpMethod.POST, "/api/support", student, Map.of("subject", subject, "body", body));
+    }
+
+    @When("a visitor contacts support from {string} about {string} saying {string}")
+    public void guestSupport(String email, String subject, String body) throws Exception {
+        world.call(HttpMethod.POST, "/api/support/guest", null, Map.of("email", email, "subject", subject, "body", body));
+    }
+
+    @Then("the visitor support ticket is received with status {string}")
+    public void guestReceived(String status) throws Exception {
+        assertThat(world.status()).isEqualTo(201);
+        ticket = world.json("$.id");
+        world.guestTicket(ticket);
+        assertThat(world.<String>json("$.status")).isEqualTo(status);
+        assertThat(world.<Map<String,Object>>json("$")).containsOnlyKeys("id", "status");
     }
 
     @Then("the support ticket is received with status {string}")

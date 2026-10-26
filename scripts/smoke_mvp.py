@@ -13,6 +13,19 @@ CONTRACT_VERSION = json.loads((pathlib.Path(__file__).resolve().parents[1] / 'do
                               .read_text(encoding='utf-8'))['info']['version']
 
 
+def public_support_check():
+    """A visitor can submit a private request without receiving an account or public lookup."""
+    visitor = Client('web')
+    receipt = visitor.call('/support/guest', {'email': 'synthetic-visitor@example.test',
+        'subject': 'Synthetic visitor question', 'body': 'Synthetic reception check'}, status=201)
+    assert set(receipt) == {'id', 'status'} and receipt['status'] == 'open'
+    visitor.call('/me/support', status=401)
+    visitor.call('/support/guest', {'email': 'invalid', 'subject': 'Demo', 'body': 'Question'}, status=400)
+    meta = visitor.call('/meta', headers={'Accept-Language': 'en-US'})
+    assert meta['suggested_meeting_point_options']['Monterrico'][0] == {'value': 'Entrada principal', 'label': 'Main entrance'}
+    print('PASS: public support receipt, private lookup, email validation and localized suggested points.')
+
+
 def code_login_check():
     """v0.3 access by emailed code, profile edit, catalog vocabulary and listing filters."""
     c = Client()
@@ -230,6 +243,7 @@ def main():
     buyer.call('/students/'+str(uuid.uuid4()), status=404)
     photos_status_history_check()
     transactions_check()
+    public_support_check()
     print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts and continuous offers.')
 
 

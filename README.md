@@ -19,7 +19,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI 0.7.1](docs/openapi.json) incluye 51 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
+[OpenAPI 0.8.0](docs/openapi.json) incluye 52 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
@@ -33,9 +33,9 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 - Polling incremental: `GET /api/conversations/{id}/messages?after=UUID&limit=100` devuelve mensajes posteriores al cursor en orden estable. `include_messages=false` en el detalle permite refrescar los acuerdos sin volver a descargar mensajes. `POST …/messages` admite `clientId` UUID: un reintento con el mismo texto no duplica el envío; reutilizarlo con otro contenido responde 409.
 - Páginas y filtros: `X-Total-Count` en catálogo, publicaciones propias, favoritos, conversaciones y notificaciones. Catálogo por `seller_id`, publicaciones propias por `status`, conversaciones por `listing_id` y `unread=true`. Los avisos incluyen `is_favorite` del usuario actual; el perfil público incluye `active_listings_count` (disponibles y reservados).
 - Reportes: `POST /api/listings/{id}/reports` con `reason` obligatorio (`prohibited_item`, `misleading`, `suspected_fraud`, `offensive`, `other`) y `detail` opcional de hasta 1000 caracteres. Devuelve `id` y `status` como recepción. No permite reportar el aviso propio (403 `report.own`) ni uno retirado ajeno (404). Un estudiante mantiene un único reporte abierto o en revisión por aviso (409 `report.already_open`); puede enviar otro después del cierre. `under_review` se muestra solo al dueño y se omite en las respuestas a terceros, incluidos catálogo, detalle y favoritos. El reporte no cambia la disponibilidad ni aplica sanciones automáticas (US28).
-- Soporte autenticado: `POST /api/support` con `subject` (texto obligatorio, hasta 100) y `body` (hasta 2000) devuelve el ticket recibido; `GET /api/me/support?limit=100&offset=0` muestra solo los tickets propios, con `X-Total-Count` y `Cache-Control: no-store`. Estados: `open`, `reviewing`, `closed`. **US50 sigue parcial**: esta historia incluye visitantes y este incremento exige sesión; los visitantes conservan el correo de la landing.
+- Soporte autenticado: `POST /api/support` con `subject` (texto obligatorio, hasta 100) y `body` (hasta 2000) devuelve el ticket recibido; `GET /api/me/support?limit=100&offset=0` muestra solo los tickets propios, con `X-Total-Count` y `Cache-Control: no-store`. Estados: `open`, `reviewing`, `closed`. Los visitantes usan `POST /api/support/guest` con `email`, `subject` y `body`, sin sesión: responde 201 con `{id,status}` después de guardar la consulta. El correo puede ser externo a UPC. No existe búsqueda pública del ticket ni se vincula a una cuenta por coincidencia de correo. El equipo responde al contacto suministrado y revisa la cola con el procedimiento de abajo.
 
-Web: cookie host-only `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api` y `credentials: include`. Móvil: bearer en almacenamiento seguro. Las mutaciones exigen `X-UPCX-Client: web` o `mobile`. CORS admite únicamente los orígenes exactos de `WEB_ORIGIN` (separados por comas; en local, `http://127.0.0.1:4200` y `http://localhost:4200`).
+Web: cookie host-only `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/api` y `credentials: include`. Móvil: bearer en almacenamiento seguro. Las mutaciones exigen `X-UPCX-Client: web` o `mobile`. CORS admite únicamente los orígenes exactos de `WEB_ORIGIN` (separados por comas; en local, `http://127.0.0.1:4200` y `http://localhost:4200`). Para el formulario público de la landing publicada, añadir `https://upc-x.github.io` (sin la ruta `/Landing-Page`). `Retry-After`, `X-Request-Id` y `X-Total-Count` quedan expuestos a los clientes autorizados.
 
 Solo correos del dominio exacto `@upc.edu.pe`. Contraseñas y OTP usan BCrypt. Código de diez minutos y cinco intentos; reenvío con un minuto de espera. Sesiones opacas de doce horas; recuperar contraseña revoca todas. Las transiciones de identidad serializan cambios por estudiante.
 
@@ -102,7 +102,7 @@ Para conservar fotos locales existentes al cambiar a R2, copiarlas previamente a
 
 Antes de promover V8 y V9 (contrato 0.4.0), crear una rama o un respaldo de Neon y ensayar su restauración: el rollback de Render reutiliza un artefacto anterior, pero no revierte migraciones. Web y móvil del mismo corte se promueven junto con la API.
 
-`/api/meta` conserva los valores guardados (`campuses`, `categories`, `conditions`, `types`) y agrega `*_options` con `value` y `label` según `Accept-Language`. El correo del código usa ese mismo idioma.
+`/api/meta` conserva los valores guardados (`campuses`, `categories`, `conditions`, `types`) y agrega `*_options` con `value` y `label` según `Accept-Language`. `suggested_meeting_point_options` ofrece ese mismo formato agrupado por sede: los lugares son sugerencias de UPC-X, sin aval oficial de la universidad. El correo del código usa ese mismo idioma.
 
 Al arrancar, y cada seis horas, cada contexto mantiene sus propios datos. `iam` borra las sesiones vencidas y los códigos vencidos hace más de un día: ese margen permite que un código de registro reenviado conserve el nombre y la contraseña elegidos. `communication` borra las notificaciones leídas hace más de 90 días; las no leídas se conservan. `transactions` vence, mediante el agregado `Deal`, los acuerdos `agreed` que nadie confirmó siete días después del encuentro (`upcx.deals.expiry-grace`): pasan a `cancelled`, liberan la reserva, registran el evento `expired` sin actor y avisan a ambas personas (`deal_expired`). Cada acuerdo vence en su propia transacción y respeta el bloqueo aviso → acuerdo. Una tarea que falla queda en el log y se reintenta en la siguiente ejecución, sin detener el arranque ni las demás tareas.
 
@@ -141,7 +141,7 @@ El equipo autorizado consulta las colas desde la consola SQL de la base correspo
 SELECT r.id,r.listing_id,r.reason,r.detail,r.status,r.created_at
 FROM reports r WHERE r.status IN ('open','reviewing') ORDER BY r.created_at,r.id;
 
-SELECT id,subject,body,status,created_at
+SELECT id,student_id,contact_email,subject,body,status,created_at
 FROM support_tickets WHERE status IN ('open','reviewing') ORDER BY created_at,id;
 ```
 
@@ -165,4 +165,16 @@ UPDATE support_tickets SET status='reviewing' WHERE id='TICKET_UUID'::uuid;
 -- UPDATE support_tickets SET status='closed' WHERE id='TICKET_UUID'::uuid;
 ```
 
-V11 añade tablas y una columna con valor predeterminado sin reescribir estados del catálogo. Las pruebas incluyen privacidad del indicador y los tickets, permisos, campos obligatorios, una carrera de reportes duplicados, reversión atómica y cuotas con reloj controlado. Los seis escenarios BDD están en `src/test/resources/features/support`; `@US50 @Partial` conserva la diferencia respecto al soporte a visitantes.
+V11 añade tablas y una columna con valor predeterminado sin reescribir estados del catálogo. Las pruebas incluyen privacidad del indicador y los tickets, permisos, campos obligatorios, una carrera de reportes duplicados, reversión atómica y cuotas con reloj controlado. Los escenarios BDD están en `src/test/resources/features/support`, incluidos recepción pública y correo inválido de US50. V13 amplía soporte con un contacto alternativo a la identidad del estudiante; los tickets existentes conservan su relación y privacidad.
+
+
+## Incremento 0.8.0 y verificación conjunta
+
+- `PUT /api/me/profile` admite un número de cobro nuevo o cambiado de exactamente nueve dígitos. `null` o vacío lo elimina. Un valor anterior sin cambiar puede conservarse al editar otros campos; los clientes solicitan corregirlo antes de compartirlo. `400 profile.payment_phone_invalid` identifica un cambio inválido. El número sigue privado; el vendedor lo comparte únicamente mediante una acción explícita de envío de mensaje en una conversación propia.
+- `GET /api/students/{id}` añade `completed_deals_count`, total exacto de compras y ventas completadas, independiente de la página de reseñas. `sales_count` mantiene su significado de ventas. El desglose y el promedio siguen contando la reseña más reciente por autor; valoraciones positivas son las de 4 y 5 estrellas.
+- La recepción pública tiene un presupuesto independiente por dirección resuelta por el servidor: cinco consultas por hora. Configuración: `upcx.rate-limits.guest-support.limit` y `.window`. Una respuesta 429 incluye `Retry-After`. El perfil de producción ya usa el procesamiento nativo de cabeceras de proxy de Tomcat; conservar la confianza limitada a proxies internos y comprobar la IP resuelta al configurar el alojamiento.
+- Consultas de visitantes y de usuarios se revisan en la misma cola privada. No copiar mensajes, correos, tokens ni comprobantes reales al informe. Las demostraciones técnicas utilizan datos sintéticos.
+
+Los workflows `integration.yml`, `deploy.yml` y `distribute-android.yml` implementan comprobación de los tres repositorios, promoción por commit exacto y distribución QA. Configuración, requisitos y recuperación: [runbook de entrega](docs/release-runbook.md). Los Blueprints en `deploy/` son propuestas para entornos separados: su existencia no acredita recursos desplegados.
+
+El integrador necesita los tres commits publicados y una credencial de lectura para los repositorios privados. Genera un handoff sintético temporal que nunca se publica como artefacto. El contrato, Bruno, Cucumber y los recorridos HTTP se comprueban antes de sellar el candidato. Las entrevistas, auditorías, activación de proveedores y prueba en dispositivo físico se registran solo cuando se realizan.

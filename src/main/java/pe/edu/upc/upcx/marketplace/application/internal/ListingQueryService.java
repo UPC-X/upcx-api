@@ -35,7 +35,10 @@ public class ListingQueryService {
         Map.entry("Usado", "meta.condition.usado"),
         Map.entry("product", "meta.type.product"),
         Map.entry("service", "meta.type.service"),
-        Map.entry("tutoring", "meta.type.tutoring"));
+        Map.entry("tutoring", "meta.type.tutoring"),
+        Map.entry("Entrada principal", "meta.point.entrance"),
+        Map.entry("Biblioteca", "meta.point.library"),
+        Map.entry("Cafetería", "meta.point.cafeteria"));
     private final ListingQueryRepository listings;
     private final Messages messages;
 
@@ -69,6 +72,9 @@ public class ListingQueryService {
         var meta = new LinkedHashMap<String,Object>();
         meta.put("campuses", Campus.all()); meta.put("categories", Category.all()); meta.put("conditions", ListingCondition.all());
         meta.put("types", ListingType.all()); meta.put("suggested_meeting_points", points);
+        var pointOptions = new LinkedHashMap<String,Object>();
+        for (var campus : Campus.all()) pointOptions.put(campus, options(SUGGESTED_MEETING_POINTS));
+        meta.put("suggested_meeting_point_options", pointOptions);
         meta.put("campus_options", options(Campus.all()));
         meta.put("category_options", options(Category.all()));
         meta.put("condition_options", options(ListingCondition.all()));
