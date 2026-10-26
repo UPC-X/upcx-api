@@ -91,6 +91,8 @@ jobs:
         run: python3 -m unittest discover -s control/scripts -p 'test_*.py'
       - name: API verification and published contract
         working-directory: api
+        env:
+          MVNW_VERBOSE: 'true'
         run: |
           chmod +x mvnw
           ./mvnw -B verify

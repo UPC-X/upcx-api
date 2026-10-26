@@ -106,6 +106,8 @@ jobs:
           PY
           flutter pub get
           flutter build apk --release --flavor qa --build-number="$GITHUB_RUN_NUMBER" --dart-define="API_URL=$QA_API_ORIGIN"
+      - name: Install pinned Firebase CLI before acquiring short-lived credentials
+        run: npm install --global firebase-tools@15.34.1
       - name: Authenticate Firebase through short-lived workload identity
         uses: google-github-actions/auth@v3
         with:
@@ -125,7 +127,6 @@ jobs:
               if not os.environ.get(name):
                   raise SystemExit('Configure QA_' + name + ' in repository variables')
           PY
-          npm install --global firebase-tools@15.34.1
           firebase appdistribution:distribute mobile/build/app/outputs/flutter-apk/app-qa-release.apk --project "$GCP_PROJECT_ID" --app "$FIREBASE_APP_ID" --groups "$FIREBASE_TESTER_GROUP" --release-notes-file evidence/release-notes.txt
       - uses: actions/upload-artifact@v4
         with:

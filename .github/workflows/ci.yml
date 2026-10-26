@@ -31,6 +31,8 @@ jobs:
           java-version: '21'
           cache: maven
       - run: ./mvnw -B verify
+        env:
+          MVNW_VERBOSE: 'true'
       - run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Publish coverage report
         uses: actions/upload-artifact@v4
