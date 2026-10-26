@@ -168,6 +168,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
       - name: Publish only selected synthetic reports
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:

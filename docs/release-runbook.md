@@ -92,3 +92,10 @@ Completar una vez el ensayo de restauración/recuperación en staging y registra
 - [Neon planes y recuperación](https://neon.com/docs/introduction/plans). Comprobar cuotas actuales en las cuentas antes de crear recursos; el procedimiento no habilita facturación.
 
 El guard de procedencia exige que las ejecuciones fuente de integración y staging provengan de `main`, además de repositorio, ruta, evento, intento y conclusión correctos. Un artefacto de un workflow modificado en otra rama no autoriza promoción.
+
+
+## Cuota real de artefactos de Actions
+
+La primera ejecución remota del PR #28 descargó Maven desde el CDN oficial y pasó Maven y las ocho pruebas Python, pero GitHub rechazó almacenar reportes por cuota de artefactos. No se borraron artefactos ni se habilitó facturación. La API ejecuta ahora contrato y smokes antes de las cargas auxiliares; las cargas de reportes son de mejor esfuerzo, con retención de siete días y aviso explícito. El APK QA debug de CI es auxiliar y dura un día. Una carga fallida no equivale a un reporte publicado.
+
+Los artefactos `candidate` y los recibos de staging/producción son **obligatorios**. Si falta espacio, la promoción permanece bloqueada: no se convierte una corrida sin procedencia descargable en un candidato aprobado. Revisar uso en la cuenta y esperar el recálculo de GitHub, que el mensaje del proveedor sitúa en 6–12 horas tras cambios de almacenamiento. Los logs y la evidencia local permanecen disponibles. La instalación y distribución de testers requieren el APK firmado y Firebase, además del staging validado.

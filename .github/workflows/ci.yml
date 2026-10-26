@@ -34,26 +34,6 @@ jobs:
         env:
           MVNW_VERBOSE: 'true'
       - run: python3 -m unittest discover -s scripts -p 'test_*.py'
-      - name: Publish coverage report
-        uses: actions/upload-artifact@v4
-        with:
-          name: jacoco-report
-          path: target/site/jacoco
-      - name: Publish acceptance report
-        uses: actions/upload-artifact@v4
-        with:
-          name: cucumber-report
-          path: target/cucumber
-      - name: Publish static analysis reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: static-analysis
-          if-no-files-found: warn
-          path: |
-            target/spotbugsXml.xml
-            target/pmd.xml
-            target/cpd.xml
       - name: Validate published API contract
         run: |
           python3 -m pip install -r scripts/requirements-test.txt
@@ -69,3 +49,38 @@ jobs:
           done
           python3 scripts/smoke.py
           python3 scripts/smoke_mvp.py
+
+      - name: Publish coverage report
+        id: coverage_report
+        continue-on-error: true
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 7
+          name: jacoco-report
+          path: target/site/jacoco
+      - name: Publish acceptance report
+        id: acceptance_report
+        continue-on-error: true
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 7
+          name: cucumber-report
+          path: target/cucumber
+      - name: Publish static analysis reports
+        id: static_report
+        continue-on-error: true
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 7
+          name: static-analysis
+          if-no-files-found: warn
+          path: |
+            target/spotbugsXml.xml
+            target/pmd.xml
+            target/cpd.xml
+      - name: Explain missing optional reports
+        if: always() && (steps.coverage_report.outcome == 'failure' || steps.acceptance_report.outcome == 'failure' || steps.static_report.outcome == 'failure')
+        run: echo "::warning::Report upload failed (for example artifact storage quota). Verification, contract and HTTP smokes remain required; results are in the logs. Release candidate and deployment receipt uploads remain mandatory."
