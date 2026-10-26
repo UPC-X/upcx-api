@@ -1,6 +1,6 @@
 # Activación externa pendiente
 
-Estado al 26/10/2026: código y automatización preparados; todavía no se ha ejecutado una promoción, distribución o envío. El titular creó Firebase y entregó sus identificadores; las variables y los secretos de firma QA ya están registrados en GitHub. Sigue pendiente autenticar Google, verificar Render y realizar la primera distribución. No se supone acceso administrativo ni se reutilizan credenciales existentes sin configuración explícita.
+Estado al 26/10/2026: código y automatización preparados; todavía no se ha ejecutado una promoción, distribución o envío. El titular creó Firebase y entregó sus identificadores; las variables y los secretos de firma QA ya están registrados en GitHub. El titular ejecutó el alta de identidad Google con --apply y se registraron sus dos variables; falta comprobar esa autenticación desde el workflow en main, verificar Render y realizar la primera distribución. No se supone acceso administrativo ni se reutilizan credenciales existentes sin configuración explícita.
 
 ## Datos no secretos que puede registrar el titular
 
@@ -8,9 +8,10 @@ Estado al 26/10/2026: código y automatización preparados; todavía no se ha ej
 |---|---|
 | Firebase Project ID | `upc-x-4aaaa`; registrado en `QA_GCP_PROJECT_ID` |
 | Firebase Android App ID (`1:…:android:…`) | Registrado por el titular: `1:261953097015:android:8585f3c5d3ad769c4c9eb2`, variable `QA_FIREBASE_APP_ID` |
+| Identidad Google QA | El titular ejecutó el script --apply; provider y service account registrados en variables de Actions. Autenticación efectiva pendiente del workflow |
 | Grupo de testers consentidos / alias | Pendiente; no copiar correos a Git |
-| Render API producción: nombre e ID | Pendiente de comprobar en la cuenta; nombre esperado `upcx-api` |
-| Render web producción: nombre e ID | Pendiente; nombre esperado `upcx-web` |
+| Render API producción: nombre e ID | `upcx-api`, `srv-db2ijcd9fdbs739hs4vg`, dominio `api.upcx.tech`; informado por el titular y registrado en variables de producción |
+| Render web producción: nombre e ID | `upcx-web`, `srv-db43rhjtqb8s73dvbhvg`, dominio `app.upcx.tech`; informado por el titular y registrado en variables de producción |
 | Render API/web staging: nombres e IDs | Pendiente; `upcx-api-staging`, `upcx-web-staging` propuestos |
 | Orígenes DNS/TLS de staging | Pendiente de crear/verificar |
 | Responsable y destino de alertas | Pendiente de confirmar; registrar correo en canal privado |
@@ -46,3 +47,5 @@ El proyecto ya existe. El script [firebase_wif_setup.py](../scripts/firebase_wif
 Antes de distribuir falta disponer del staging validado y del alias de un grupo de testers que aceptó participar. El APK QA apunta a `https://api-staging.upcx.tech`; subir un archivo no hace que ese entorno exista.
 
 La clave QA y su configuración permanecen en `.release-secrets/`, carpeta excluida de Git y con ACL del usuario de Windows. El titular debe guardar una copia privada de esa carpeta. No colocarla en el informe, artefactos de Actions ni enlaces de descarga públicos.
+
+GitHub informó cuota de almacenamiento de artefactos agotada. Los checks obligatorios siguen ejecutándose; la promoción requiere que candidate y recibos se puedan guardar y descargar. No se borraron artefactos existentes ni se activó facturación.
