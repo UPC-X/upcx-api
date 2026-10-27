@@ -1,27 +1,28 @@
 # Preparar staging sin mezclar datos de producción
 
-Esta guía prepara el primer staging gratuito de UPC-X. No crea recursos al leerse ni aplica el Blueprint. La fuente final será `main`, con autodeploy desactivado; no se realiza un merge ni un despliegue como parte de esta preparación.
+Esta guía prepara el primer staging de UPC-X con cómputo gratuito y costes revisados por separado. No crea recursos al leerse ni aplica el Blueprint. La fuente final es `main`, con autodeploy desactivado.
 
-**Estado comprobado el 27/10/2026:** los PR API #28, web #27 y móvil #15 se integraron en `develop`, con autorización del titular, después de validar sus checks. La integración a `main` se prepara por PR de entrega. Crear los servicios antes de que el Blueprint y los scripts estén en `main` puede arrancar un build antiguo o fallar. `autoDeployTrigger: off` evita despliegues por cambios posteriores, pero no garantiza omitir el primer build al crear un servicio.
+**Estado comprobado el 27/10/2026:** los PR API #28, web #27 y móvil #15 se integraron en `develop`; los PR de entrega API #29, web #28 y móvil #16 se integraron en `main`, con autorización del titular y checks aprobados. El Blueprint y los scripts de entrega ya están en `main`. `autoDeployTrigger: off` evita despliegues por cambios posteriores, pero no garantiza omitir el primer build al crear un servicio. Aún no hay candidato sellado descargable ni servicios Render de staging.
 
 | Dependencia | Estado verificado |
 |---|---|
 | Neon | Proyecto independiente `upcx-staging` (`late-frog-67072428`), Ohio, organización Free, cómputo fijo 0,25 CU. Base vacía y rol propietario propios; permiso de creación comprobado. El endpoint pasó a `idle` y registró suspensión por inactividad. |
 | R2 | Bucket `upcx-media-staging`, Standard, ENAM, privado y vacío al terminar. Credencial `upcx-api-staging` limitada a los objetos de ese único bucket; caduca el 25/01/2027. El adaptador Java S3 de la API escribió, leyó y borró un PNG sintético; la misma clave recibió 403 al consultar una ruta inexistente del bucket productivo. `r2.dev` sigue deshabilitado y no hay dominios públicos. |
 | Resend | Dominio `notifications.upcx.tech` verificado y envío habilitado. Clave `upcx-api-staging` creada con `sending_access`, restringida al dominio. Custodia local cifrada con Windows DPAPI en `.release-secrets/`, excluida de Git y del contexto Docker; transferencia a Render pendiente. |
-| Render | Solo existen API/web productivas, ambas con autodeploy Off. Staging todavía no creado. |
-| DNS | Los NS autoritativos son `tech-domains.*.orderbox-dns.com`; la zona no está en la conexión Cloudflare. Namify está conectado, pero su herramienta solo busca nombres/disponibilidad y no administra DNS. Los CNAME se configurarán en el panel DNS actual cuando existan los destinos Render reales. |
-| Actions | El último CI consultado rechazó las subidas por cuota. Mantener el presupuesto de cero; no iniciar la promoción sin candidato descargable. |
+| Render | Solo existen API/web productivas, ambas con autodeploy Off. Workspace Hobby sin tarjeta, gasto acumulado y proyectado de US$0. Usa 2/2 dominios incluidos; añadir los dos de staging cuesta US$0,50/mes. Staging todavía no creado. |
+| DNS | Panel `manage.get.tech/dashboard/manage-domain` accesible mediante Chrome; sus CNAME productivos coinciden con DNS público. Namify conectado solo busca nombres/disponibilidad y no administra DNS. Los CNAME se configurarán cuando existan destinos Render reales y se resuelva el coste de dominios. |
+| Actions | CI de `main` aprobó pruebas, pero rechazó las subidas por cuota. El titular confirmó mantener el presupuesto de cero y esperar al reinicio del 1/11/2026; no iniciar la promoción sin candidato descargable. |
+| Android QA | Firebase Spark, aplicación QA y grupo `upcx-qa-testers` existentes; un verificador y ninguna versión distribuida. WIF efectivo, consentimiento y aceptación de la entrega aún pendientes. |
 
 ## Coste y límites
 
 - **Neon:** organización Free y 0,25 CU; suspensión observada. No se habilitó facturación.
-- **Render:** API Free y web estática, autodeploy Off; no añadir pings ni cómputo pagado. Las horas gratuitas se comparten con producción.
+- **Render:** API Free y web estática, autodeploy Off. El panel mostró 153,73/750 horas, 122 MB/5 GB de tráfico y 5/500 minutos de pipeline, compartidos con producción. Los dos dominios incluidos ya están ocupados: `api-staging` y `app-staging` añadirían US$0,25/mes cada uno. No registrar esos dominios ni añadir tarjeta hasta acordar ese coste o validar una arquitectura gratuita alternativa; el Blueprint actual todavía los solicita. No añadir pings ni cómputo pagado. Sin tarjeta, exceder ciertas cuotas puede suspender servicios o impedir builds; no garantiza continuidad. El destino de notificaciones ya es Email con Only failure notifications; la recepción real todavía no se ha ensayado.
 - **Resend:** límites de cuenta consultados: 100 correos/día y 3.000/mes, con 10 usados en el ciclo y cero ese día. Producción y staging comparten la cuota. La creación de la clave no envía correo ni cambia el plan.
 - **R2:** Standard incluye cuota gratuita compartida de almacenamiento y operaciones; superar la cuota puede generar cobros. Ya existe una alerta de presupuesto activa de US$1. Es un aviso, no un corte de consumo ni un tope de facturación. La conexión OAuth permite consultar esa alerta, pero no las suscripciones de facturación: la verificación de importes actuales requiere el panel Billing del titular. No se activó ningún producto, plan ni servicio adicional de pago.
-- **Actions:** conservar presupuesto de cero y candidato/recibos obligatorios. Borrar reportes no elimina el consumo ya acumulado del ciclo.
+- **Actions:** conservar presupuesto de cero por decisión del titular y candidato/recibos obligatorios. Esperar al reinicio del 1/11 y comprobar después una carga real; esa fecha por sí sola no acredita desbloqueo. Borrar reportes no elimina el consumo ya acumulado del ciclo.
 
-Referencias: [R2 precios](https://developers.cloudflare.com/r2/pricing/), [avisos de presupuesto](https://developers.cloudflare.com/billing/manage/budget-alerts/), [límites Resend](https://resend.com/docs/knowledge-base/account-quotas-and-limits).
+Referencias: [dominios Render](https://render.com/docs/custom-domains), [cuotas y suspensión Render Free](https://render.com/docs/free), [R2 precios](https://developers.cloudflare.com/r2/pricing/), [avisos de presupuesto](https://developers.cloudflare.com/billing/manage/budget-alerts/), [límites Resend](https://resend.com/docs/knowledge-base/account-quotas-and-limits).
 
 ## 1. Preparar Neon vacío y una identidad nueva
 
@@ -65,7 +66,7 @@ Al reutilizar un dominio de envío ya verificado no hace falta inventar otro sub
 
 ## 5. Crear solamente los dos recursos de staging
 
-Con dependencias completas y candidato revisado, abrir un **Blueprint nuevo de staging** desde el repositorio API, rama `main`, y seleccionar el archivo `deploy/render.staging.yaml`. Si el flujo no permite elegir ese archivo, configurar los dos servicios manualmente con esos mismos campos; no sustituir el Blueprint productivo ni cambiar el archivo raíz para crear staging.
+Con dependencias completas, candidato revisado y decisión sobre el coste de los dominios, abrir un **Blueprint nuevo de staging** desde el repositorio API, rama `main`, y seleccionar el archivo `deploy/render.staging.yaml`. No importar el Blueprint actual mientras se mantenga el requisito de coste cero sin una alternativa validada: solicita dos dominios adicionales que ya exceden la cuota incluida. Si el flujo no permite elegir ese archivo, configurar los dos servicios manualmente con esos mismos campos; no sustituir el Blueprint productivo ni cambiar el archivo raíz para crear staging.
 
 Comprobar la vista previa antes de confirmar:
 
