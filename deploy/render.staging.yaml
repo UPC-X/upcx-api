@@ -1,24 +1,28 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
-# New staging resources only. Do not import this file as the production Blueprint.
-# Import only after the reviewed candidate and web build scripts exist in main.
-# autoDeployTrigger: off does not prevent the initial build when creating a service.
+# Single staging service; no custom domains, paid plans, disks or keep-alive pings.
+# Import only after a downloadable main candidate. See docs/staging-bootstrap.md.
 services:
   - type: web
-    name: upcx-api-staging
+    name: upcx-staging
     repo: https://github.com/UPC-X/upcx-api
     branch: main
     runtime: docker
     plan: free
     region: ohio
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./deploy/Dockerfile.staging
     healthCheckPath: /actuator/health/liveness
     autoDeployTrigger: 'off'
-    domains: [api-staging.upcx.tech]
     envVars:
+      - fromGroup: upcx-staging-build
       - key: SPRING_PROFILES_ACTIVE
         value: production
       - key: WEB_ORIGIN
-        value: https://app-staging.upcx.tech,https://upc-x.github.io
+        fromService:
+          type: web
+          name: upcx-staging
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: UPCX_WEB_SHA
+        sync: false
       - key: MAIL_FROM
         value: no-reply@notifications.upcx.tech
       - key: JAVA_TOOL_OPTIONS
@@ -39,28 +43,3 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
-  - type: web
-    name: upcx-web-staging
-    repo: https://github.com/UPC-X/upcx-web
-    branch: main
-    runtime: static
-    autoDeployTrigger: 'off'
-    buildCommand: npm ci && npm run build && node scripts/check-preview-build.mjs && node scripts/write-runtime-config.mjs
-    staticPublishPath: ./dist
-    domains: [app-staging.upcx.tech]
-    envVars:
-      - key: NODE_VERSION
-        value: 24.21.0
-      - key: UPCX_API_ORIGIN
-        value: https://api-staging.upcx.tech
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    headers:
-      - path: /config.json
-        name: Cache-Control
-        value: no-store
-      - path: /index.html
-        name: Cache-Control
-        value: no-cache

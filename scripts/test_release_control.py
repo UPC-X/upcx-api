@@ -12,6 +12,20 @@ def manifest():
 
 
 class ReleaseSafetyTests(unittest.TestCase):
+    @patch.dict("os.environ", {"RENDER_WORKSPACE_ID": "tea-confirmed", "REPOS_READ_TOKEN": "synthetic"})
+    @patch.object(release, "request")
+    def test_build_access_preparation_only_targets_its_dedicated_group(self, request):
+        request.side_effect = [[], {"id": "evg-staging"}]
+        release.prepare_staging_access("synthetic")
+        self.assertIn("ownerId=tea-confirmed&name=upcx-staging-build", request.call_args_list[0].args[0])
+        self.assertEqual("upcx-staging-build", request.call_args_list[1].args[2]["name"])
+        self.assertNotIn("serviceIds", request.call_args_list[1].args[2])
+        request.reset_mock()
+        request.side_effect = [[{"envGroup": {"name": "upcx-staging-build", "id": "evg-other", "ownerId": "tea-other"}}]]
+        with self.assertRaises(ValueError):
+            release.prepare_staging_access("synthetic")
+        self.assertEqual(1, request.call_count)
+
     def test_rejects_moving_refs_and_shell_input(self):
         for value in ["main", "v0.8", "abc", "a" * 40 + ";echo bad", "A" * 40]:
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -44,12 +58,59 @@ class ReleaseSafetyTests(unittest.TestCase):
 
     def test_production_cannot_promote_another_candidate(self):
         value = manifest()
-        receipt = {"schema": 1, "environment": "staging", "candidate_id": value["candidate_id"], "refs": value["refs"],
-                   "run_id": "30", "run_attempt": 1, "deploys": {"api": "dep-a", "web": "dep-w"}}
+        receipt = {"schema": 2, "environment": "staging", "layout": "single-service", "origin": "https://assigned.onrender.com",
+                   "candidate_id": value["candidate_id"], "refs": value["refs"],
+                   "run_id": "30", "run_attempt": 1, "deploys": {"app": "dep-a"}}
         run = {"id": 30, "run_attempt": 1}
         release.verify_staging(receipt, value, run)
         with self.assertRaises(ValueError):
             release.verify_staging({**receipt, "candidate_id": "other"}, value, run)
+        for change in [{"schema": 1}, {"layout": "split"}, {"origin": "https://api.upcx.tech"},
+                       {"deploys": {"api": "dep-a", "web": "dep-w"}}]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                release.verify_staging({**receipt, **change}, value, run)
+
+    @patch.object(release, "request")
+    def test_packaged_web_must_match_both_exact_commits(self, request):
+        request.side_effect = [{"apiBase": ""}, {"api": "a" * 40, "web": "a" * 40}]
+        release.verify_hosted_web(manifest(), "https://assigned.onrender.com")
+        request.side_effect = [{"apiBase": "https://other.example"}]
+        with self.assertRaises(RuntimeError):
+            release.verify_hosted_web(manifest(), "https://assigned.onrender.com")
+        request.side_effect = [{"apiBase": ""}, {"api": "a" * 40, "web": "b" * 40}]
+        with self.assertRaises(RuntimeError):
+            release.verify_hosted_web(manifest(), "https://assigned.onrender.com")
+
+    @patch.dict("os.environ", {"RENDER_STAGING_SERVICE_ID": "srv-test", "REPOS_READ_TOKEN": "synthetic"})
+    @patch.object(release, "request")
+    def test_staging_rejects_paid_service_or_custom_domain_before_any_write(self, request):
+        service = {"repo": "https://github.com/UPC-X/upcx-api", "autoDeploy": "no", "name": "upcx-staging",
+                   "type": "web_service", "serviceDetails": {"plan": "starter", "url": "https://assigned.onrender.com"}}
+        request.return_value = service
+        with self.assertRaises(ValueError):
+            release.deploy_staging(manifest(), "synthetic")
+        self.assertEqual(1, request.call_count)
+        service["serviceDetails"]["plan"] = "free"
+        request.side_effect = [service, [{"name": "staging.upcx.tech"}]]
+        with self.assertRaises(ValueError):
+            release.deploy_staging(manifest(), "synthetic")
+        self.assertTrue(all(call.kwargs.get("method") is None for call in request.call_args_list))
+
+    @patch.dict("os.environ", {"RENDER_STAGING_SERVICE_ID": "srv-test", "REPOS_READ_TOKEN": "synthetic"})
+    @patch.object(release, "request")
+    def test_single_service_promotion_patches_only_its_keys_and_deploys_api_sha(self, request):
+        service = {"repo": "https://github.com/UPC-X/upcx-api", "autoDeploy": "no", "name": "upcx-staging",
+                   "type": "web_service", "serviceDetails": {"plan": "free", "url": "https://assigned.onrender.com"}}
+        request.side_effect = [service, [], {}, {}, service, {"id": "dep-app"},
+                               {"commit": {"id": "a" * 40}, "status": "live"},
+                               {"status": "UP"}, {"apiBase": ""}, {"api": "a" * 40, "web": "a" * 40}]
+        deploys, origin = release.deploy_staging(manifest(), "synthetic")
+        self.assertEqual({"app": "dep-app"}, deploys)
+        self.assertEqual("https://assigned.onrender.com", origin)
+        puts = [call for call in request.call_args_list if call.kwargs.get("method") == "PUT"]
+        self.assertEqual(2, len(puts))
+        self.assertTrue(all('/env-vars/' in call.args[0] for call in puts))
+        self.assertEqual({"commitId": "a" * 40, "clearCache": "do_not_clear"}, request.call_args_list[5].args[2])
 
     @patch.object(release, "request")
     def test_exact_sha_is_sent_and_confirmed(self, request):

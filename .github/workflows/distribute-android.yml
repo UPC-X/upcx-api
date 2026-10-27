@@ -101,8 +101,10 @@ jobs:
         run: |
           python3 - <<'PY'
           import os
-          if os.environ.get('QA_API_ORIGIN') != 'https://api-staging.upcx.tech':
-              raise SystemExit('QA API origin must match the staged environment')
+          import json
+          staged = json.load(open('evidence/staging/receipt.json'))
+          if os.environ.get('QA_API_ORIGIN') != staged['origin']:
+              raise SystemExit('QA API origin must equal the verified staging receipt origin')
           PY
           flutter pub get
           flutter build apk --release --flavor qa --build-number="$GITHUB_RUN_NUMBER" --dart-define="API_URL=$QA_API_ORIGIN"

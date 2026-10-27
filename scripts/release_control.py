@@ -67,7 +67,7 @@ def create_candidate(root, run_id, run_attempt):
                                "run_id": str(run_id), "run_attempt": int(run_attempt)})
 
 
-def request(url, token=None, body=None):
+def request(url, token=None, body=None, method=None):
     headers = {"Accept": "application/json", "User-Agent": "upcx-release"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -76,7 +76,7 @@ def request(url, token=None, body=None):
         headers["Content-Type"] = "application/json"
         data = json.dumps(body).encode()
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=45) as response:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=45) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
         # Do not print provider response bodies, headers, deploy hooks or credentials.
@@ -100,12 +100,14 @@ def verify_provenance(value, run):
 
 
 def verify_staging(receipt, value, run):
-    if (receipt.get("schema") != 1 or receipt.get("environment") != "staging"
+    if (receipt.get("schema") != 2 or receipt.get("environment") != "staging"
+            or receipt.get("layout") != "single-service"
             or receipt.get("candidate_id") != value["candidate_id"]
             or receipt.get("refs") != value["refs"]
             or str(receipt.get("run_id")) != str(run["id"])
             or receipt.get("run_attempt") != run["run_attempt"]
-            or set(receipt.get("deploys", {})) != {"api", "web"}
+            or set(receipt.get("deploys", {})) != {"app"}
+            or not re.fullmatch(r"https://[a-z0-9-]+\.onrender\.com", receipt.get("origin", ""))
             or not all(receipt["deploys"].values())):
         raise ValueError("Production requires a successful staging receipt for the identical candidate")
 
@@ -117,7 +119,7 @@ def required(name):
     return value
 
 
-def deploy_service(service_id, sha, repository, token, timeout=1800, expected_name=None):
+def inspect_service(service_id, repository, token, expected_name=None):
     if not re.fullmatch(r"(?:srv|sit)-[A-Za-z0-9-]+", service_id):
         raise ValueError("Unexpected Render service ID")
     base = "https://api.render.com/v1/services/" + service_id
@@ -129,6 +131,12 @@ def deploy_service(service_id, sha, repository, token, timeout=1800, expected_na
         raise ValueError("Render service name does not match the selected target; check staging/production IDs")
     if service.get("autoDeploy") != "no":
         raise ValueError("Disable Render auto-deploys first; otherwise an untested commit could replace this release")
+    return service
+
+
+def deploy_service(service_id, sha, repository, token, timeout=1800, expected_name=None):
+    inspect_service(service_id, repository, token, expected_name)
+    base = "https://api.render.com/v1/services/" + service_id
     deploy = request(base + "/deploys", token, {"commitId": require_sha(sha), "clearCache": "do_not_clear"})
     deploy_id = deploy["id"]
     deadline = time.monotonic() + timeout
@@ -143,6 +151,60 @@ def deploy_service(service_id, sha, repository, token, timeout=1800, expected_na
             raise RuntimeError("Render deployment failed: " + state["status"])
         time.sleep(10)
     raise TimeoutError("Render did not finish in 30 minutes; inspect the deployment before retrying")
+
+
+def deploy_staging(value, token):
+    service_id = required("RENDER_STAGING_SERVICE_ID")
+    service = inspect_service(service_id, REPOSITORIES["api"], token, "upcx-staging")
+    details = service.get("serviceDetails", {})
+    origin = details.get("url", "").rstrip("/")
+    if (service.get("type") != "web_service" or details.get("plan") != "free"
+            or not re.fullmatch(r"https://[a-z0-9-]+\.onrender\.com", origin)):
+        raise ValueError("Staging must be one Free web service using its assigned onrender.com origin")
+    base = "https://api.render.com/v1/services/" + service_id
+    if request(base + "/custom-domains", token):
+        raise ValueError("Remove staging custom domains before continuing with the zero-domain-cost layout")
+    # Patch just our keys. Never replace or print the service's environment/secrets collection.
+    request(base + "/env-vars/UPCX_WEB_SHA", token, {"value": value["refs"]["web"]["sha"]}, method="PUT")
+    request(base + "/env-vars/WEB_ORIGIN", token, {"value": origin}, method="PUT")
+    deploy_id = deploy_service(service_id, value["refs"]["api"]["sha"], REPOSITORIES["api"], token,
+                               expected_name="upcx-staging")
+    if request(origin + "/actuator/health/readiness").get("status") != "UP":
+        raise RuntimeError("Post-deploy readiness failed")
+    verify_hosted_web(value, origin)
+    return {"app": deploy_id}, origin
+
+
+def verify_hosted_web(value, origin):
+    if request(origin + "/config.json").get("apiBase") != "":
+        raise RuntimeError("Staging web must use same-origin API requests")
+    if request(origin + "/release.json") != {key: value["refs"][key]["sha"] for key in ("api", "web")}:
+        raise RuntimeError("Packaged API/web commits differ from the tested candidate")
+
+
+def prepare_staging_access(token):
+    """Prepare only the dedicated build credential group before creating the service."""
+    owner = required("RENDER_WORKSPACE_ID")
+    if not re.fullmatch(r"tea-[a-z0-9]+", owner):
+        raise ValueError("A confirmed Render workspace ID is required")
+    name = "upcx-staging-build"
+    groups = request("https://api.render.com/v1/env-groups?ownerId=" + owner + "&name=" + name + "&limit=100", token)
+    matching = [item["envGroup"] for item in groups if item.get("envGroup", {}).get("name") == name]
+    if len(matching) > 1:
+        raise ValueError("Duplicate staging build groups; inspect before changing credentials")
+    content = required("REPOS_READ_TOKEN")
+    if matching:
+        group = matching[0]
+        if group.get("ownerId") != owner:
+            raise ValueError("Build credential group belongs to another workspace")
+        # API patches this named file only; never replaces other secrets or environment variables.
+        request("https://api.render.com/v1/env-groups/" + group["id"] + "/secret-files/upcx-web-read-token",
+                token, {"content": content}, method="PUT")
+    else:
+        group = request("https://api.render.com/v1/env-groups", token,
+                        {"name": name, "ownerId": owner, "envVars": [],
+                         "secretFiles": [{"name": "upcx-web-read-token", "content": content}]})
+    print("Dedicated staging build access prepared: " + group["id"])
 
 
 def main():
@@ -163,6 +225,7 @@ def main():
     deploy.add_argument("--candidate", required=True)
     deploy.add_argument("--environment", required=True, choices=["staging", "production"])
     deploy.add_argument("--output", required=True)
+    sub.add_parser("prepare-staging-access")
     args = parser.parse_args()
     if args.command == "refs":
         for value in args.shas:
@@ -186,25 +249,32 @@ def main():
                                  repo, ".github/workflows/deploy.yml", ("workflow_dispatch", "workflow_run"))
             verify_staging(read(args.staging_receipt), value, staging)
         print("Release provenance passed: " + value["candidate_id"])
+    elif args.command == "prepare-staging-access":
+        prepare_staging_access(required("RENDER_API_KEY"))
     else:
         value = validate_candidate(read(args.candidate))
         token = required("RENDER_API_KEY")
-        api_origin = required("API_ORIGIN").rstrip("/")
-        web_origin = required("WEB_ORIGIN").rstrip("/")
-        for origin in (api_origin, web_origin):
-            if not re.fullmatch(r"https://[A-Za-z0-9.-]+", origin):
-                raise ValueError("Release origins must be explicit HTTPS origins")
-        deploys = {}
-        for key in ("api", "web"):
-            expected_name = "upcx-" + key + ("-staging" if args.environment == "staging" else "")
-            deploys[key] = deploy_service(required("RENDER_" + key.upper() + "_SERVICE_ID"),
-                                         value["refs"][key]["sha"], REPOSITORIES[key], token,
-                                         expected_name=expected_name)
-        if request(api_origin + "/actuator/health/readiness").get("status") != "UP":
-            raise RuntimeError("Post-deploy readiness failed")
-        if request(web_origin + "/config.json").get("apiBase", "").rstrip("/") != api_origin:
-            raise RuntimeError("Web runtime configuration points to a different API")
-        write(args.output, {"schema": 1, "environment": args.environment,
+        if args.environment == "staging":
+            deploys, origin = deploy_staging(value, token)
+        else:
+            api_origin = required("API_ORIGIN").rstrip("/")
+            web_origin = required("WEB_ORIGIN").rstrip("/")
+            for origin in (api_origin, web_origin):
+                if not re.fullmatch(r"https://[A-Za-z0-9.-]+", origin):
+                    raise ValueError("Release origins must be explicit HTTPS origins")
+            deploys = {}
+            for key in ("api", "web"):
+                deploys[key] = deploy_service(required("RENDER_" + key.upper() + "_SERVICE_ID"),
+                                             value["refs"][key]["sha"], REPOSITORIES[key], token,
+                                             expected_name="upcx-" + key)
+            if request(api_origin + "/actuator/health/readiness").get("status") != "UP":
+                raise RuntimeError("Post-deploy readiness failed")
+            if request(web_origin + "/config.json").get("apiBase", "").rstrip("/") != api_origin:
+                raise RuntimeError("Web runtime configuration points to a different API")
+            origin = web_origin
+        write(args.output, {"schema": 2, "environment": args.environment,
+                            "layout": "single-service" if args.environment == "staging" else "split",
+                            "origin": origin,
                             "candidate_id": value["candidate_id"], "refs": value["refs"], "deploys": deploys,
                             "run_id": required("GITHUB_RUN_ID"),
                             "run_attempt": int(required("GITHUB_RUN_ATTEMPT"))})

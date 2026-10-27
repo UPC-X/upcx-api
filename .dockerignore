@@ -9,4 +9,5 @@ gha-creds-*.json
 .aws
 .codex
 .agents
+upcx-web-read-token
 uploads

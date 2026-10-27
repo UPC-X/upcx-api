@@ -1,0 +1,28 @@
+FROM node:24.21.0-bookworm-slim AS web
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /web
+COPY scripts/fetch_web_source.mjs /build/fetch_web_source.mjs
+ARG UPCX_WEB_SHA
+RUN --mount=type=secret,id=upcx-web-read-token,required=true node /build/fetch_web_source.mjs
+RUN npm ci && npm run build && node scripts/check-preview-build.mjs
+ARG RENDER_GIT_COMMIT
+RUN node --input-type=module -e 'import {writeFileSync} from "node:fs"; for (const sha of [process.env.RENDER_GIT_COMMIT,process.env.UPCX_WEB_SHA]) { if (!/^[a-f0-9]{40}$/.test(sha || "")) throw new Error("Exact API and web SHAs required"); } writeFileSync("dist/config.json",JSON.stringify({apiBase:""})); writeFileSync("dist/release.json",JSON.stringify({api:process.env.RENDER_GIT_COMMIT,web:process.env.UPCX_WEB_SHA}));'
+
+FROM eclipse-temurin:21-jdk AS api
+WORKDIR /build
+COPY .mvn .mvn
+COPY mvnw pom.xml ./
+RUN chmod +x mvnw && ./mvnw -B dependency:go-offline
+COPY src src
+COPY docs docs
+RUN ./mvnw -B package -DskipTests
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+RUN groupadd --system upcx && useradd --system --gid upcx upcx && mkdir uploads && chown upcx:upcx uploads
+COPY --from=api /build/target/*.jar app.jar
+COPY --from=web /web/dist web
+ENV UPCX_WEB_DIR=/app/web
+USER upcx
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]

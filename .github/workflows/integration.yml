@@ -42,7 +42,7 @@ jobs:
       MAIL_HOST: localhost
       MAIL_PORT: '1025'
       COOKIE_SECURE: 'false'
-      WEB_ORIGIN: http://127.0.0.1:4200,http://localhost:4200
+      WEB_ORIGIN: http://127.0.0.1:8080
       MEDIA_STORAGE: local
       MAIL_PROVIDER: smtp
     steps:
@@ -120,12 +120,20 @@ jobs:
           dart format --output=none --set-exit-if-changed lib test tool
           flutter analyze
           flutter test
-          flutter build apk --debug --flavor qa --dart-define=API_URL=https://api-staging.upcx.tech
-      - name: Start disposable API
+          flutter build apk --debug --flavor qa --dart-define=API_URL=https://staging.invalid
+      - name: Build the single-service staging image from both immutable refs
+        env:
+          REPOS_READ_TOKEN: ${{ secrets.REPOS_READ_TOKEN }}
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+        run: >-
+          docker build --secret id=upcx-web-read-token,env=REPOS_READ_TOKEN
+          --build-arg "UPCX_WEB_SHA=$WEB_SHA" --build-arg "RENDER_GIT_COMMIT=$API_SHA"
+          -t upcx-staging:checked -f api/deploy/Dockerfile.staging api
+      - name: Start disposable API and compiled web from the staging image
         working-directory: api
         run: |
-          java -jar target/upcx-api-*.jar > "$RUNNER_TEMP/upcx-api.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/upcx-api.pid"
+          docker run -d --name upcx-integration --network host -e DB_URL -e DB_USER -e DB_PASSWORD -e MAIL_HOST -e MAIL_PORT -e COOKIE_SECURE -e WEB_ORIGIN -e MEDIA_STORAGE -e MAIL_PROVIDER upcx-staging:checked
           python3 - <<'PY'
           import time, urllib.request
           for attempt in range(90):
@@ -157,7 +165,21 @@ jobs:
         working-directory: web
         env:
           UPCX_LIVE_API: '1'
+          UPCX_PACKAGED_WEB_ORIGIN: http://127.0.0.1:8080
         run: npm run test:e2e
+      - name: Verify packaged commits and same-origin runtime config
+        env:
+          API_SHA: ${{ inputs.api_sha }}
+          WEB_SHA: ${{ inputs.web_sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          def get(path):
+              with urllib.request.urlopen('http://127.0.0.1:8080' + path) as response:
+                  return json.load(response)
+          assert get('/config.json') == {'apiBase': ''}
+          assert get('/release.json') == {'api': os.environ['API_SHA'], 'web': os.environ['WEB_SHA']}
+          PY
       - name: Seal candidate after every check passed
         run: python3 control/scripts/release_control.py candidate --root . --output evidence/candidate.json
       - uses: actions/upload-artifact@v4
@@ -187,4 +209,5 @@ jobs:
         if: always()
         run: |
           rm -f "$RUNNER_TEMP/upcx-test-handoff.json"
-          if [ -f "$RUNNER_TEMP/upcx-api.pid" ]; then kill "$(cat "$RUNNER_TEMP/upcx-api.pid")" || true; fi
+          docker logs upcx-integration > "$RUNNER_TEMP/upcx-api.log" 2>&1 || true
+          docker rm -f upcx-integration || true
