@@ -15,9 +15,9 @@ import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 
 /** Optional compiled SPA. API-only deployments do not enable this configuration. */
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "upcx.web-dir")
-public class HostedWebConfiguration implements WebMvcConfigurer {
+public final class HostedWebConfiguration implements WebMvcConfigurer {
     private final String location;
 
     public HostedWebConfiguration(@Value("${upcx.web-dir}") String directory) {
