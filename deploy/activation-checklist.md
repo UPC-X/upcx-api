@@ -50,4 +50,6 @@ Antes de distribuir falta disponer del staging validado, verificar la autenticac
 
 La clave QA y su configuración permanecen en `.release-secrets/`, carpeta excluida de Git y con ACL del usuario de Windows. El titular debe guardar una copia privada de esa carpeta. No colocarla en el informe, artefactos de Actions ni enlaces de descarga públicos.
 
-GitHub informó cuota de almacenamiento de artefactos agotada. Los checks obligatorios siguen ejecutándose; la promoción requiere que candidate y recibos se puedan guardar y descargar. No se borraron artefactos existentes ni se activó facturación.
+GitHub informó cuota de artefactos agotada y el titular confirmó el reinicio del ciclo el 1/11/2026. El diagnóstico moderno de billing mostró consumo acumulado de octubre, distinto del tamaño de artefactos visibles. La limpieza autorizada de reportes antiguos requiere respaldo y conservación del último por tipo; su registro local está en `target/artifact-backup-20261026/manifest.json`. No se eliminan ejecuciones, candidatos ni recibos ni se modifica el presupuesto de cero. Los checks siguen ejecutándose; la promoción requiere que candidato y recibos puedan guardarse y descargarse. Borrar reportes o reducir su retención no elimina consumo ya acumulado del ciclo.
+
+El intento 2 del preflight confirmó que API y web productivas tienen autodeploy Off y siguen activas. Esta feature reconcilia el archivo raíz; preparar las dependencias e importar staging en el orden de [staging-bootstrap.md](../docs/staging-bootstrap.md).

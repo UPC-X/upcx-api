@@ -1,4 +1,7 @@
-# Proposed new isolated resources. Import explicitly; this file changes no live resource by itself.
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# New staging resources only. Do not import this file as the production Blueprint.
+# Import only after the reviewed candidate and web build scripts exist in main.
+# autoDeployTrigger: off does not prevent the initial build when creating a service.
 services:
   - type: web
     name: upcx-api-staging

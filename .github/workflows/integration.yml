@@ -180,7 +180,7 @@ jobs:
             api/target/pmd.xml
             api/target/cpd.xml
             web/test-results/
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: warn
           overwrite: true
       - name: Remove private handoff and stop local API
