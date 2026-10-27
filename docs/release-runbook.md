@@ -106,7 +106,7 @@ El guard de procedencia exige que las ejecuciones fuente de integración y stagi
 
 ## Cuota de artefactos de Actions
 
-Candidato y recibos son obligatorios y duran treinta días. Si la cuota impide guardarlos y descargarlos, la promoción permanece bloqueada. Los reportes auxiliares duran siete días; el APK debug de CI, un día. Que esos archivos auxiliares no puedan subirse no evita ejecutar los checks ni convierte una corrida sin candidato en una entrega aprobada.
+Candidato y recibos son obligatorios y duran treinta días. Si la cuota impide guardarlos y descargarlos, la promoción permanece bloqueada. Los reportes auxiliares duran siete días; el APK debug de CI ya no se publica. Que esos archivos auxiliares no puedan subirse no evita ejecutar los checks ni convierte una corrida sin candidato en una entrega aprobada.
 
 El 27/10/2026 se verificaron los presupuestos de Actions en cero con bloqueo de uso adicional. El CI de `main` aún rechazó cargas por cuota; el titular eligió mantener US$0 y esperar al reinicio del ciclo el 1/11/2026. Comprobar después una carga real antes de declarar resuelto el bloqueo. Reducir retención o borrar reportes no elimina el consumo ya acumulado. No modificar el presupuesto ni relajar los gates para continuar.
 
