@@ -1,4 +1,6 @@
 FROM eclipse-temurin:21-jdk AS build
+# The wrapper pins the ZIP checksum; without unzip it switches archives and fails validation.
+RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
