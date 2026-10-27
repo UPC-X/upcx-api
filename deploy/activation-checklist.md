@@ -9,7 +9,7 @@ Estado al 26/10/2026: código y automatización preparados; todavía no se ha ej
 | Firebase Project ID | `upc-x-4aaaa`; registrado en `QA_GCP_PROJECT_ID` |
 | Firebase Android App ID (`1:…:android:…`) | Registrado por el titular: `1:261953097015:android:8585f3c5d3ad769c4c9eb2`, variable `QA_FIREBASE_APP_ID` |
 | Identidad Google QA | El titular ejecutó el script --apply; provider y service account registrados en variables de Actions. Autenticación efectiva pendiente del workflow |
-| Grupo de testers consentidos / alias | Pendiente; no copiar correos a Git |
+| Grupo de testers consentidos / alias | Titular informó `upcx-qa-testers`; variable `QA_FIREBASE_TESTER_GROUP` registrada. Existencia y consentimiento pendientes de comprobar; no copiar correos a Git |
 | Render API producción: nombre e ID | `upcx-api`, `srv-db2ijcd9fdbs739hs4vg`, dominio `api.upcx.tech`; informado por el titular y registrado en variables de producción |
 | Render web producción: nombre e ID | `upcx-web`, `srv-db43rhjtqb8s73dvbhvg`, dominio `app.upcx.tech`; informado por el titular y registrado en variables de producción |
 | Render API/web staging: nombres e IDs | Pendiente; `upcx-api-staging`, `upcx-web-staging` propuestos |
@@ -44,7 +44,9 @@ El proyecto ya existe. El script [firebase_wif_setup.py](../scripts/firebase_wif
 4. Aplicar como titular: `python3 firebase_wif_setup.py --apply`.
 5. Al finalizar, registrar las dos variables no secretas impresas: `QA_GCP_WORKLOAD_IDENTITY_PROVIDER` y `QA_FIREBASE_SERVICE_ACCOUNT`. La comprobación previa exige el número de proyecto `261953097015` correspondiente al App ID provisto.
 
-Antes de distribuir falta disponer del staging validado y del alias de un grupo de testers que aceptó participar. El APK QA apunta a `https://api-staging.upcx.tech`; subir un archivo no hace que ese entorno exista.
+Los secretos `STAGING_RENDER_API_KEY` y `REPOS_READ_TOKEN` ya figuran en GitHub; la consulta de metadatos no permite leer sus valores ni demuestra que tengan permisos efectivos. Las variables Firebase/WIF y el alias `upcx-qa-testers` también están registrados. Los identificadores de aplicación, provider, cuenta de servicio y grupo no son contraseñas. El preflight de lectura comprueba acceso a archivos de web/móvil y a los dos servicios Render existentes; no crea recursos ni ejecuta despliegues.
+
+Antes de distribuir falta disponer del staging validado, verificar la autenticación Google y confirmar el grupo y consentimiento de participantes. El APK QA apunta a `https://api-staging.upcx.tech`; subir un archivo no hace que ese entorno exista.
 
 La clave QA y su configuración permanecen en `.release-secrets/`, carpeta excluida de Git y con ACL del usuario de Windows. El titular debe guardar una copia privada de esa carpeta. No colocarla en el informe, artefactos de Actions ni enlaces de descarga públicos.
 

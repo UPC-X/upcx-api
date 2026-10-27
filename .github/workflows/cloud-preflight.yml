@@ -1,0 +1,30 @@
+name: Read-only cloud preflight
+on:
+  pull_request:
+    paths:
+      - .github/workflows/cloud-preflight.yml
+      - scripts/cloud_preflight.py
+      - scripts/test_cloud_preflight.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test read-only behavior and redaction without network
+        run: python3 -m unittest discover -s scripts -p test_cloud_preflight.py
+      - name: Verify configured credentials with fixed authenticated GET requests
+        env:
+          REPOS_READ_TOKEN: ${{ secrets.REPOS_READ_TOKEN }}
+          STAGING_RENDER_API_KEY: ${{ secrets.STAGING_RENDER_API_KEY }}
+          PRODUCTION_RENDER_API_SERVICE_ID: ${{ vars.PRODUCTION_RENDER_API_SERVICE_ID }}
+          PRODUCTION_RENDER_WEB_SERVICE_ID: ${{ vars.PRODUCTION_RENDER_WEB_SERVICE_ID }}
+        run: python3 scripts/cloud_preflight.py
