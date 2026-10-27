@@ -2,7 +2,26 @@
 
 Esta guía prepara el primer staging gratuito de UPC-X. No crea recursos al leerse ni aplica el Blueprint. La fuente final será `main`, con autodeploy desactivado; no se realiza un merge ni un despliegue como parte de esta preparación.
 
-**Estado de partida:** los cambios están en una feature/PR. El Blueprint `deploy/render.staging.yaml` y `scripts/write-runtime-config.mjs` de la web todavía no están disponibles en `main`. Crear los servicios ahora puede arrancar un build antiguo o fallar por scripts inexistentes. `autoDeployTrigger: off` evita despliegues por cambios posteriores, pero no garantiza omitir el primer build al crear un servicio.
+**Estado comprobado el 27/10/2026:** los cambios siguen en los PR API #28, web #27 y móvil #15. El Blueprint `deploy/render.staging.yaml` y los workflows de entrega todavía no están en `main`. Crear los servicios ahora puede arrancar un build antiguo o fallar por scripts inexistentes. `autoDeployTrigger: off` evita despliegues por cambios posteriores, pero no garantiza omitir el primer build al crear un servicio.
+
+| Dependencia | Estado verificado |
+|---|---|
+| Neon | Proyecto independiente `upcx-staging` (`late-frog-67072428`), Ohio, organización Free, cómputo fijo 0,25 CU. Base vacía y rol propietario propios; permiso de creación comprobado. El endpoint pasó a `idle` y registró suspensión por inactividad. |
+| R2 | Bucket `upcx-media-staging`, Standard, ENAM. Escritura, lectura y borrado de un objeto sintético comprobados por MCP; bucket vacío al terminar. `r2.dev` deshabilitado y sin dominios públicos. Falta la credencial S3 limitada al bucket: la conexión necesita `Account API Tokens Write` para crearla. La prueba administrativa no acredita todavía el acceso S3 de la API. |
+| Resend | Dominio `notifications.upcx.tech` verificado y envío habilitado. Clave `upcx-api-staging` creada con `sending_access`, restringida al dominio. Custodia local cifrada con Windows DPAPI en `.release-secrets/`, excluida de Git y del contexto Docker; transferencia a Render pendiente. |
+| Render | Solo existen API/web productivas, ambas con autodeploy Off. Staging todavía no creado. |
+| DNS | Los NS autoritativos son `tech-domains.*.orderbox-dns.com`; la zona no está en la conexión Cloudflare. Los CNAME se configurarán en el proveedor DNS actual cuando existan los destinos Render reales. |
+| Actions | El último CI consultado rechazó las subidas por cuota. Mantener el presupuesto de cero; no iniciar la promoción sin candidato descargable. |
+
+## Coste y límites
+
+- **Neon:** organización Free y 0,25 CU; suspensión observada. No se habilitó facturación.
+- **Render:** API Free y web estática, autodeploy Off; no añadir pings ni cómputo pagado. Las horas gratuitas se comparten con producción.
+- **Resend:** límites de cuenta consultados: 100 correos/día y 3.000/mes, con 10 usados en el ciclo y cero ese día. Producción y staging comparten la cuota. La creación de la clave no envía correo ni cambia el plan.
+- **R2:** Standard incluye cuota gratuita compartida de almacenamiento y operaciones; superar la cuota puede generar cobros. Ya existe una alerta de presupuesto activa de US$1. Es un aviso, no un corte de consumo ni un tope de facturación. La conexión OAuth permite consultar esa alerta, pero no las suscripciones de facturación: la verificación de importes actuales requiere el panel Billing del titular. No se activó ningún producto, plan ni servicio adicional de pago.
+- **Actions:** conservar presupuesto de cero y candidato/recibos obligatorios. Borrar reportes no elimina el consumo ya acumulado del ciclo.
+
+Referencias: [R2 precios](https://developers.cloudflare.com/r2/pricing/), [avisos de presupuesto](https://developers.cloudflare.com/billing/manage/budget-alerts/), [límites Resend](https://resend.com/docs/knowledge-base/account-quotas-and-limits).
 
 ## 1. Preparar Neon vacío y una identidad nueva
 

@@ -41,3 +41,6 @@ gha-creds-*.json
 *.jks
 *.keystore
 .release-secrets/
+
+# Replaced by docs/release-runbook.md; keep the old duplicate out of future commits.
+deploy/activation-checklist.md

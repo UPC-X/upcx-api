@@ -1,5 +1,5 @@
 # Desired settings for EXISTING production services, after explicit adoption.
-# Do not import as a second production stack. Map existing service IDs in GitHub environments.
+# Do not import as a second production stack. Map existing service IDs in GitHub repository variables.
 # Keep the repository-root render.yaml/live Blueprint unchanged until the owner adopts this release path.
 services:
   - type: web

@@ -1,4 +1,12 @@
 .git
 target
 .env
+.env.*
+.release-secrets
+*.jks
+*.keystore
+gha-creds-*.json
+.aws
+.codex
+.agents
 uploads
