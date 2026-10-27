@@ -2,15 +2,15 @@
 
 Esta guía prepara el primer staging gratuito de UPC-X. No crea recursos al leerse ni aplica el Blueprint. La fuente final será `main`, con autodeploy desactivado; no se realiza un merge ni un despliegue como parte de esta preparación.
 
-**Estado comprobado el 27/10/2026:** los cambios siguen en los PR API #28, web #27 y móvil #15. El Blueprint `deploy/render.staging.yaml` y los workflows de entrega todavía no están en `main`. Crear los servicios ahora puede arrancar un build antiguo o fallar por scripts inexistentes. `autoDeployTrigger: off` evita despliegues por cambios posteriores, pero no garantiza omitir el primer build al crear un servicio.
+**Estado comprobado el 27/10/2026:** los PR API #28, web #27 y móvil #15 se integraron en `develop`, con autorización del titular, después de validar sus checks. La integración a `main` se prepara por PR de entrega. Crear los servicios antes de que el Blueprint y los scripts estén en `main` puede arrancar un build antiguo o fallar. `autoDeployTrigger: off` evita despliegues por cambios posteriores, pero no garantiza omitir el primer build al crear un servicio.
 
 | Dependencia | Estado verificado |
 |---|---|
 | Neon | Proyecto independiente `upcx-staging` (`late-frog-67072428`), Ohio, organización Free, cómputo fijo 0,25 CU. Base vacía y rol propietario propios; permiso de creación comprobado. El endpoint pasó a `idle` y registró suspensión por inactividad. |
-| R2 | Bucket `upcx-media-staging`, Standard, ENAM. Escritura, lectura y borrado de un objeto sintético comprobados por MCP; bucket vacío al terminar. `r2.dev` deshabilitado y sin dominios públicos. Falta la credencial S3 limitada al bucket: la conexión necesita `Account API Tokens Write` para crearla. La prueba administrativa no acredita todavía el acceso S3 de la API. |
+| R2 | Bucket `upcx-media-staging`, Standard, ENAM, privado y vacío al terminar. Credencial `upcx-api-staging` limitada a los objetos de ese único bucket; caduca el 25/01/2027. El adaptador Java S3 de la API escribió, leyó y borró un PNG sintético; la misma clave recibió 403 al consultar una ruta inexistente del bucket productivo. `r2.dev` sigue deshabilitado y no hay dominios públicos. |
 | Resend | Dominio `notifications.upcx.tech` verificado y envío habilitado. Clave `upcx-api-staging` creada con `sending_access`, restringida al dominio. Custodia local cifrada con Windows DPAPI en `.release-secrets/`, excluida de Git y del contexto Docker; transferencia a Render pendiente. |
 | Render | Solo existen API/web productivas, ambas con autodeploy Off. Staging todavía no creado. |
-| DNS | Los NS autoritativos son `tech-domains.*.orderbox-dns.com`; la zona no está en la conexión Cloudflare. Los CNAME se configurarán en el proveedor DNS actual cuando existan los destinos Render reales. |
+| DNS | Los NS autoritativos son `tech-domains.*.orderbox-dns.com`; la zona no está en la conexión Cloudflare. Namify está conectado, pero su herramienta solo busca nombres/disponibilidad y no administra DNS. Los CNAME se configurarán en el panel DNS actual cuando existan los destinos Render reales. |
 | Actions | El último CI consultado rechazó las subidas por cuota. Mantener el presupuesto de cero; no iniciar la promoción sin candidato descargable. |
 
 ## Coste y límites
