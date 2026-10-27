@@ -1,0 +1,27 @@
+meta {
+  name: Guest support request
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/support/guest
+  body: json
+  auth: none
+}
+
+headers {
+  X-UPCX-Client: web
+}
+
+body:json {
+  {
+    "email": "visitor@example.test",
+    "subject": "Consulta de demostración",
+    "body": "Quiero conocer cómo publicar un aviso."
+  }
+}
+
+docs {
+  Recepción pública: 201 con id y status, sin sesión ni consulta pública del ticket. Cinco solicitudes por IP y hora; 429 incluye Retry-After. Usar solo Local.
+}

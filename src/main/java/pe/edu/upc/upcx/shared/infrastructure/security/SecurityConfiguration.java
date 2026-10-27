@@ -32,7 +32,7 @@ public class SecurityConfiguration {
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-UPCX-Client"));
         cors.setAllowCredentials(true);
-        cors.setExposedHeaders(List.of("X-Total-Count", "X-Request-Id"));
+        cors.setExposedHeaders(List.of("X-Total-Count", "X-Request-Id", "Retry-After"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
         // Sessions are opaque tokens checked by the IAM context, so Spring Security only applies the filters.

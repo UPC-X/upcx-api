@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.7.1",
+    "version": "0.8.0",
     "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body. Every response carries X-Request-Id, the id the API writes on its log lines for that call; quote it when reporting a problem. /api/docs shows this document in the browser, read-only."
   },
   "servers": [
@@ -295,6 +295,11 @@
           "category_options": { "$ref": "#/components/schemas/LabeledValues" },
           "condition_options": { "$ref": "#/components/schemas/LabeledValues" },
           "type_options": { "$ref": "#/components/schemas/LabeledValues" },
+          "suggested_meeting_point_options": {
+            "type": "object",
+            "description": "Suggested points by campus with localized labels and stable stored values.",
+            "additionalProperties": { "$ref": "#/components/schemas/LabeledValues" }
+          },
           "suggested_meeting_points": {
             "type": "object",
             "description": "Suggested meeting points by campus. They are form shortcuts, not official places.",
@@ -304,6 +309,51 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "GuestSupportInput": {
+        "type": "object",
+        "required": [
+          "email",
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "GuestSupportReceipt": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open"
+            ]
           }
         }
       },
@@ -352,8 +402,8 @@
           "paymentPhone": {
             "type": "string",
             "nullable": true,
-            "pattern": "^$|^[0-9+ ]{6,20}$",
-            "description": "Phone number for receiving payments. Never shown on the public profile."
+            "maxLength": 20,
+            "description": "New or changed values must contain exactly 9 digits (400 profile.payment_phone_invalid). Empty or null clears the phone. An unchanged legacy value is accepted when editing other fields, but clients must require correction before sharing it. Never shown on the public profile."
           }
         }
       },
@@ -1406,6 +1456,7 @@
           "rating",
           "review_count",
           "sales_count",
+          "completed_deals_count",
           "no_show_declarations",
           "reviews",
           "rating_breakdown",
@@ -1447,6 +1498,11 @@
             "type": "integer",
             "minimum": 0,
             "description": "Completed deals in which the student was the seller."
+          },
+          "completed_deals_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "All completed deals as buyer or seller, independently of pagination."
           },
           "no_show_declarations": {
             "type": "integer",
@@ -2216,7 +2272,7 @@
             "maxLength": 2000
           }
         },
-        "description": "Fields must contain text, not only spaces. Requires a verified student's session; it is not the visitor form of US50."
+        "description": "Fields must contain text, not only spaces. Requires a verified student's session. Visitors use POST /support/guest."
       },
       "SupportTicket": {
         "type": "object",
@@ -4921,7 +4977,62 @@
             "$ref": "#/components/responses/Error429"
           }
         },
-        "description": "Session required. Returns the ticket number and status as an acknowledgement. Covers only the signed-in part of US50: visitors keep using the landing page's email. Per-student budget: 5 requests/hour by default, shared across sessions."
+        "description": "Session required. Returns the ticket number and status as an acknowledgement. Visitors can submit to POST /support/guest without a session. Per-student budget: 5 requests/hour by default, shared across sessions."
+      }
+    },
+    "/support/guest": {
+      "post": {
+        "summary": "Submit a visitor support request",
+        "operationId": "post_guest_support",
+        "tags": [
+          "Inbox and support"
+        ],
+        "security": [],
+        "description": "Public reception for US50; no account or institutional email is required. Returns only a receipt, not access to the request. Guest tickets are never linked to an account by email and cannot be listed publicly. Five submissions per server-resolved IP/hour by default; 429 includes Retry-After. Contact email is private. Subject and body must contain non-whitespace text.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestSupportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Request stored; acknowledgement only, not an emailed receipt.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestSupportReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
       }
     },
     "/me/support": {

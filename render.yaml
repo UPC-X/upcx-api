@@ -7,7 +7,7 @@ services:
     branch: main
     dockerfilePath: ./Dockerfile
     healthCheckPath: /actuator/health/liveness
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: 'off'
     domains:
       - api.upcx.tech
     envVars:

@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# New staging resources only. Do not import this file as the production Blueprint.
+# Import only after the reviewed candidate and web build scripts exist in main.
+# autoDeployTrigger: off does not prevent the initial build when creating a service.
+services:
+  - type: web
+    name: upcx-api-staging
+    repo: https://github.com/UPC-X/upcx-api
+    branch: main
+    runtime: docker
+    plan: free
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health/liveness
+    autoDeployTrigger: 'off'
+    domains: [api-staging.upcx.tech]
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: production
+      - key: WEB_ORIGIN
+        value: https://app-staging.upcx.tech,https://upc-x.github.io
+      - key: MAIL_FROM
+        value: no-reply@notifications.upcx.tech
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_BUCKET
+        value: upcx-media-staging
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+  - type: web
+    name: upcx-web-staging
+    repo: https://github.com/UPC-X/upcx-web
+    branch: main
+    runtime: static
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci && npm run build && node scripts/check-preview-build.mjs && node scripts/write-runtime-config.mjs
+    staticPublishPath: ./dist
+    domains: [app-staging.upcx.tech]
+    envVars:
+      - key: NODE_VERSION
+        value: 24.21.0
+      - key: UPCX_API_ORIGIN
+        value: https://api-staging.upcx.tech
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /config.json
+        name: Cache-Control
+        value: no-store
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
