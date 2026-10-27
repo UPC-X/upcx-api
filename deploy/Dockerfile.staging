@@ -9,6 +9,7 @@ ARG RENDER_GIT_COMMIT
 RUN node --input-type=module -e 'import {writeFileSync} from "node:fs"; for (const sha of [process.env.RENDER_GIT_COMMIT,process.env.UPCX_WEB_SHA]) { if (!/^[a-f0-9]{40}$/.test(sha || "")) throw new Error("Exact API and web SHAs required"); } writeFileSync("dist/config.json",JSON.stringify({apiBase:""})); writeFileSync("dist/release.json",JSON.stringify({api:process.env.RENDER_GIT_COMMIT,web:process.env.UPCX_WEB_SHA}));'
 
 FROM eclipse-temurin:21-jdk AS api
+RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./

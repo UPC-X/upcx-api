@@ -107,6 +107,9 @@ jobs:
           npm run build
           node scripts/check-preview-build.mjs
           npx playwright install --with-deps chromium
+      - name: Verify development-only previews separately from the deployable bundle
+        working-directory: web
+        run: npm run test:e2e -- preview.spec.ts
       - name: Install pinned Flutter SDK
         working-directory: mobile
         run: |
