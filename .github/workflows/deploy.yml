@@ -1,0 +1,96 @@
+name: Promote verified candidate
+on:
+  workflow_run:
+    workflows: [Verified release candidate]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Successful integration.yml run ID (artifact candidate)
+        required: true
+      environment:
+        type: choice
+        options: [staging, production]
+        default: staging
+        required: true
+      staging_run_id:
+        description: Successful staging deploy.yml run ID; required for production
+        default: '0'
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: deploy-${{ github.event_name == 'workflow_run' && 'staging' || inputs.environment }}
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      vars.STAGING_AUTO_DEPLOY_ENABLED == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CANDIDATE_RUN: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || inputs.candidate_run_id }}
+      STAGING_RUN: ${{ inputs.staging_run_id || '0' }}
+      RELEASE_ENVIRONMENT: ${{ github.event_name == 'workflow_run' && 'staging' || inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Validate run IDs before downloading
+        run: |
+          python3 - <<'PY'
+          import os
+          if not os.environ['CANDIDATE_RUN'].isdigit() or int(os.environ['CANDIDATE_RUN']) < 1:
+              raise SystemExit('A numeric successful integration run ID is required')
+          if not os.environ['STAGING_RUN'].isdigit():
+              raise SystemExit('Staging run ID must be numeric (0 when deploying staging)')
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate
+          path: evidence/candidate
+          run-id: ${{ env.CANDIDATE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: env.RELEASE_ENVIRONMENT == 'production'
+        with:
+          name: staging-receipt
+          path: evidence/staging
+          run-id: ${{ env.STAGING_RUN }}
+          github-token: ${{ github.token }}
+      - name: Require successful integration and identical staging provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/release_control.py gate
+          --candidate evidence/candidate/candidate.json
+          --integration-run "$CANDIDATE_RUN"
+          --environment "$RELEASE_ENVIRONMENT"
+          --staging-run "$STAGING_RUN"
+          --staging-receipt evidence/staging/receipt.json
+      - name: Deploy exact commits and verify runtime configuration
+        env:
+          RENDER_API_KEY: ${{ secrets[format('{0}_RENDER_API_KEY', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
+          RENDER_API_SERVICE_ID: ${{ vars[format('{0}_RENDER_API_SERVICE_ID', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
+          RENDER_WEB_SERVICE_ID: ${{ vars[format('{0}_RENDER_WEB_SERVICE_ID', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
+          API_ORIGIN: ${{ vars[format('{0}_API_ORIGIN', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
+          WEB_ORIGIN: ${{ vars[format('{0}_WEB_ORIGIN', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
+        run: >-
+          python3 scripts/release_control.py deploy
+          --candidate evidence/candidate/candidate.json
+          --environment "$RELEASE_ENVIRONMENT"
+          --output evidence/deployed/receipt.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.RELEASE_ENVIRONMENT }}-receipt
+          path: evidence/deployed/receipt.json
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true

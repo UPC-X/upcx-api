@@ -130,6 +130,25 @@ class CatalogSummaryIntegrationTests {
             .andExpect(jsonPath("$.is_favorite").value(false));
     }
 
+    @Test
+    void completedDealTotalIncludesBothRolesAndIgnoresReviewPaginationAndOpenDeals() throws Exception {
+        var sale = trades.conversation(buyer, trades.listing(seller, false));
+        deals.propose(buyer, sale, terms("Biblioteca"));
+        deals.accept(seller, sale, null, 1);
+        deals.confirm(buyer, sale, null);
+        deals.confirm(seller, sale, null);
+        var purchase = trades.conversation(seller, trades.listing(outsider, false));
+        deals.propose(seller, purchase, terms("Cafetería"));
+        deals.accept(outsider, purchase, null, 1);
+        deals.confirm(seller, purchase, null);
+        deals.confirm(outsider, purchase, null);
+        var open = trades.conversation(buyer, trades.listing(seller, false));
+        deals.propose(buyer, open, terms("Entrada principal"));
+        mvc.perform(as(get("/api/students/" + seller + "?limit=1&offset=100"), buyerToken))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.sales_count").value(1))
+            .andExpect(jsonPath("$.completed_deals_count").value(2));
+    }
+
     private MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, String token) {
         return request.header("Authorization", "Bearer " + token).header("X-UPCX-Client", "mobile").header("Accept-Language", "es-419");
     }

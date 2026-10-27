@@ -1,0 +1,29 @@
+meta {
+  name: Report no-show
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/deal/no-show
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "dealId": "{{dealId}}"
+  }
+}
+
+docs {
+  Procede desde 15 minutos después de `meeting_at` y sin confirmaciones de entrega; antes responde 409 `deal.no_show_too_early`.
+}

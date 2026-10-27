@@ -1,0 +1,23 @@
+meta {
+  name: History
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/me/history?role=buying&limit=20&offset=0
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  `role=selling` muestra las ventas.
+}

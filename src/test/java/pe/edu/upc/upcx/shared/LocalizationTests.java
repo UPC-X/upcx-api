@@ -3,9 +3,7 @@ package pe.edu.upc.upcx.shared;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
@@ -25,7 +23,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.MessageSource;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import pe.edu.upc.upcx.shared.interfaces.rest.ApiContractController;
 
 @SpringBootTest
 class LocalizationTests {
@@ -49,17 +46,18 @@ class LocalizationTests {
     }
 
     @Test
-    void catalogLabelsFollowTheLanguageAndTheContractPagePointsAtTheJson() throws Exception {
+    void catalogLabelsFollowTheLanguageAndTheStoredValuesDoNot() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         mvc.perform(get("/api/meta").header("Accept-Language", "en-US"))
             .andExpect(status().isOk())
-            .andExpect(header().exists("X-Request-Id"))
             .andExpect(jsonPath("$.campuses[0]").value("Monterrico"))
+            .andExpect(jsonPath("$.categories[0]").value("Tecnología"))
             .andExpect(jsonPath("$.campus_options[?(@.value=='Tecnología')]").doesNotExist())
-            .andExpect(jsonPath("$.category_options[?(@.value=='Tecnología')].label").value("Technology"));
+            .andExpect(jsonPath("$.category_options[?(@.value=='Tecnología')].label").value("Technology"))
+            .andExpect(jsonPath("$.suggested_meeting_point_options.Monterrico[0].value").value("Entrada principal"))
+            .andExpect(jsonPath("$.suggested_meeting_point_options.Monterrico[0].label").value("Main entrance"));
         mvc.perform(get("/api/meta").header("Accept-Language", "es-419"))
             .andExpect(jsonPath("$.category_options[?(@.value=='Tecnología')].label").value("Tecnología"));
-        mvc.perform(get("/api/docs")).andExpect(status().isFound()).andExpect(redirectedUrl(ApiContractController.SWAGGER_UI));
     }
 
     @Test

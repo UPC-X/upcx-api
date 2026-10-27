@@ -1,0 +1,34 @@
+meta {
+  name: Send message
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/messages
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "content": "Mensaje sintético de prueba"
+  }
+}
+
+script:post-response {
+  const messages = res.getStatus() === 200 ? res.getBody().messages : [];
+  if (messages.length) bru.setVar("messageId", messages[messages.length - 1].id);
+}
+
+docs {
+  `clientId` (UUID) es opcional: repetirlo con el mismo texto no duplica el mensaje; con otro texto responde 409.
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Upload receipt
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/payment-evidences
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:multipart-form {
+  file: @file()
+  method: yape
+  amount: 60.00
+  reference: 4821
+  dealId: {{dealId}}
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("evidenceId", res.getBody().id);
+}
+
+docs {
+  Elegir en `file` una imagen JPEG o PNG sintética. `method`, `amount` y `reference` son opcionales; para corregir un comprobante propio, agregar `replacesId`.
+}

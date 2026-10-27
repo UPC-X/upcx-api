@@ -39,6 +39,7 @@ public class ScenarioWorld {
     private final Map<String, Student> students = new LinkedHashMap<>();
     private final List<String> registeredEmails = new ArrayList<>();
     private final List<UUID> listings = new ArrayList<>();
+    private final List<UUID> guestTickets = new ArrayList<>();
     private MvcResult last;
 
     public ScenarioWorld(WebApplicationContext context, JdbcClient db, AuthService auth, MessageSource messages) {
@@ -102,8 +103,11 @@ public class ScenarioWorld {
 
     void published(UUID listing) { listings.add(listing); }
 
+    void guestTicket(String id) { guestTickets.add(UUID.fromString(id)); }
+
     @After
     public void removeSyntheticData() {
+        for (var id : guestTickets) db.sql("DELETE FROM support_tickets WHERE id=? AND student_id IS NULL").param(id).update();
         for (var listing : listings) {
             db.sql("UPDATE listings SET reserved_deal_id=NULL WHERE id=?").param(listing).update();
             db.sql("DELETE FROM reviews WHERE deal_id IN (SELECT d.id FROM deals d JOIN conversations c ON c.id=d.conversation_id WHERE c.listing_id=?)").param(listing).update();

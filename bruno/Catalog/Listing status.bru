@@ -1,0 +1,29 @@
+meta {
+  name: Listing status
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/api/listings/{{listingId}}/status
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "status": "paused"
+  }
+}
+
+docs {
+  `available` lo reactiva y `sold` lo marca vendido; una oferta continua no admite `sold`.
+}

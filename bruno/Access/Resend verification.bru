@@ -1,0 +1,30 @@
+meta {
+  name: Resend verification
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/auth/resend
+  body: json
+  auth: none
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "email": "{{email}}",
+    "challengeId": "{{challengeId}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("challengeId", res.getBody().challengeId);
+}
+
+docs {
+  Un envío por minuto. Con el `challengeId` del registro, el código nuevo conserva el nombre y la contraseña; sin él, la cuenta queda verificada sin contraseña.
+}

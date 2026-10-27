@@ -1,0 +1,31 @@
+meta {
+  name: Conversation
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+script:post-response {
+  const deal = res.getStatus() === 200 ? res.getBody().deal : null;
+  if (deal) {
+    bru.setVar("dealId", deal.id);
+    bru.setVar("revision", deal.revision);
+  }
+}
+
+docs {
+  `deal` es el acuerdo actual y `deal_history` trae todos. El script guarda `dealId` y `revision` para los pasos del acuerdo. `include_messages=false` omite los mensajes.
+}

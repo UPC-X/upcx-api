@@ -1,0 +1,27 @@
+meta {
+  name: Contact seller
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/listings/{{listingId}}/contact
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("conversationId", res.getBody().id);
+}
+
+docs {
+  Con la sesión del comprador, sobre un aviso ajeno disponible. Hay una conversación por aviso y comprador.
+}

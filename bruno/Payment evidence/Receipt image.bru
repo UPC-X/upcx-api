@@ -1,0 +1,23 @@
+meta {
+  name: Receipt image
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/payment-evidences/{{evidenceId}}/image
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Solo para los participantes, también después del cierre.
+}

@@ -1,0 +1,37 @@
+meta {
+  name: Edit listing
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/api/listings/{{listingId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "title": "Calculadora científica sintética",
+    "description": "Aviso de prueba con el precio rebajado.",
+    "price": 55.0,
+    "campus": "Monterrico",
+    "category": "Tecnología",
+    "condition": "Usado",
+    "imageIds": [
+      "{{imageId}}"
+    ]
+  }
+}
+
+docs {
+  Solo el dueño, con el aviso disponible o pausado y sin acuerdos abiertos.
+}

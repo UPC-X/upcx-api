@@ -1,0 +1,15 @@
+meta {
+  name: Listing image
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/images/{{imageId}}
+  body: none
+  auth: none
+}
+
+headers {
+  X-UPCX-Client: mobile
+}

@@ -1,0 +1,138 @@
+name: Distribute verified Android QA
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Successful integration.yml run ID
+        required: true
+      staging_run_id:
+        description: Successful staging deploy.yml run ID for the same candidate
+        required: true
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+concurrency:
+  group: firebase-qa
+  cancel-in-progress: false
+jobs:
+  distribute:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate
+          path: evidence/candidate
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: staging-receipt
+          path: evidence/staging
+          run-id: ${{ inputs.staging_run_id }}
+          github-token: ${{ github.token }}
+      - name: Require identical successfully staged candidate
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
+          STAGING_RUN: ${{ inputs.staging_run_id }}
+        run: |
+          python3 control/scripts/release_control.py gate --candidate evidence/candidate/candidate.json --integration-run "$CANDIDATE_RUN" --environment production --staging-run "$STAGING_RUN" --staging-receipt evidence/staging/receipt.json
+          python3 - <<'PY'
+          import json, os
+          value = json.load(open('evidence/candidate/candidate.json'))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('mobile_sha=' + value['refs']['mobile']['sha'] + '\n')
+          with open('evidence/release-notes.txt', 'w') as notes:
+              notes.write('UPC-X QA | candidate ' + value['candidate_id'] + '\n')
+              for name, ref in value['refs'].items():
+                  notes.write(name + ': ' + ref['sha'] + '\n')
+              notes.write('Environment: staging. Test receipts and listings only.\n')
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: UPC-X/upcx-mobile
+          ref: ${{ steps.gate.outputs.mobile_sha }}
+          token: ${{ secrets.REPOS_READ_TOKEN }}
+          path: mobile
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Materialize stable QA signing key privately
+        env:
+          KEYSTORE_BASE64: ${{ secrets.QA_UPCX_KEYSTORE_BASE64 }}
+        run: |
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          raw = os.environ.get('KEYSTORE_BASE64', '')
+          if not raw:
+              raise SystemExit('Configure a stable owner-held QA signing key in QA_ repository secrets')
+          path = Path(os.environ['RUNNER_TEMP']) / 'upcx-qa.jks'
+          path.write_bytes(base64.b64decode(raw, validate=True))
+          path.chmod(0o600)
+          PY
+      - name: Install pinned Flutter SDK
+        working-directory: mobile
+        run: |
+          git clone --depth 1 --branch "$(cat .flutter-version)" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+      - name: Build signed QA APK with HTTPS and increasing build number
+        working-directory: mobile
+        env:
+          UPCX_KEYSTORE_PATH: ${{ runner.temp }}/upcx-qa.jks
+          UPCX_KEYSTORE_PASSWORD: ${{ secrets.QA_UPCX_KEYSTORE_PASSWORD }}
+          UPCX_KEY_ALIAS: ${{ secrets.QA_UPCX_KEY_ALIAS }}
+          UPCX_KEY_PASSWORD: ${{ secrets.QA_UPCX_KEY_PASSWORD }}
+          QA_API_ORIGIN: ${{ vars.QA_API_ORIGIN }}
+        run: |
+          python3 - <<'PY'
+          import os
+          if os.environ.get('QA_API_ORIGIN') != 'https://api-staging.upcx.tech':
+              raise SystemExit('QA API origin must match the staged environment')
+          PY
+          flutter pub get
+          flutter build apk --release --flavor qa --build-number="$GITHUB_RUN_NUMBER" --dart-define="API_URL=$QA_API_ORIGIN"
+      - name: Install pinned Firebase CLI before acquiring short-lived credentials
+        run: npm install --global firebase-tools@15.34.1
+      - name: Authenticate Firebase through short-lived workload identity
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.QA_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.QA_FIREBASE_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.QA_GCP_PROJECT_ID }}
+          create_credentials_file: true
+      - name: Distribute only to the configured consented QA group
+        env:
+          FIREBASE_APP_ID: ${{ vars.QA_FIREBASE_APP_ID }}
+          FIREBASE_TESTER_GROUP: ${{ vars.QA_FIREBASE_TESTER_GROUP }}
+          GCP_PROJECT_ID: ${{ vars.QA_GCP_PROJECT_ID }}
+        run: |
+          python3 - <<'PY'
+          import os
+          for name in ['FIREBASE_APP_ID', 'FIREBASE_TESTER_GROUP', 'GCP_PROJECT_ID']:
+              if not os.environ.get(name):
+                  raise SystemExit('Configure QA_' + name + ' in repository variables')
+          PY
+          firebase appdistribution:distribute mobile/build/app/outputs/flutter-apk/app-qa-release.apk --project "$GCP_PROJECT_ID" --app "$FIREBASE_APP_ID" --groups "$FIREBASE_TESTER_GROUP" --release-notes-file evidence/release-notes.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-qa-release-notes
+          path: evidence/release-notes.txt
+          retention-days: 30
+      - name: Remove private signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upcx-qa.jks"

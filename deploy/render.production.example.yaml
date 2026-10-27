@@ -1,0 +1,65 @@
+# Desired settings for EXISTING production services, after explicit adoption.
+# Do not import as a second production stack. Map existing service IDs in GitHub repository variables.
+# Keep the repository-root render.yaml/live Blueprint unchanged until the owner adopts this release path.
+services:
+  - type: web
+    name: upcx-api
+    repo: https://github.com/UPC-X/upcx-api
+    branch: main
+    runtime: docker
+    plan: free
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health/liveness
+    autoDeployTrigger: 'off'
+    domains: [api.upcx.tech]
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: production
+      - key: WEB_ORIGIN
+        value: https://app.upcx.tech,https://upc-x.github.io
+      - key: MAIL_FROM
+        value: no-reply@notifications.upcx.tech
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_BUCKET
+        value: upcx-media
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+  - type: web
+    name: upcx-web
+    repo: https://github.com/UPC-X/upcx-web
+    branch: main
+    runtime: static
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci && npm run build && node scripts/check-preview-build.mjs && node scripts/write-runtime-config.mjs
+    staticPublishPath: ./dist
+    domains: [app.upcx.tech]
+    envVars:
+      - key: NODE_VERSION
+        value: 24.21.0
+      - key: UPCX_API_ORIGIN
+        value: https://api.upcx.tech
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /config.json
+        name: Cache-Control
+        value: no-store
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

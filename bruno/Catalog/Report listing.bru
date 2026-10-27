@@ -1,0 +1,30 @@
+meta {
+  name: Report listing
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/listings/{{listingId}}/reports
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "reason": "misleading",
+    "detail": "Reporte sintético: la descripción no coincide con la foto de demostración."
+  }
+}
+
+docs {
+  Sobre un aviso ajeno. Repetirlo mientras siga `open` o `reviewing` responde 409 `report.already_open`. Solo el dueño ve `under_review`; el reporte no cambia la disponibilidad.
+}
