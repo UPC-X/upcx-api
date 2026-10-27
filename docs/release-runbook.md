@@ -51,7 +51,7 @@ La variante `qa` usa package `pe.edu.upc.upcx_mobile.qa`, nombre `UPC-X QA` y AP
 4. Ejecutar `distribute-android.yml` con candidate run ID y staging run ID exitosos. El gate comprueba el mismo corte. Se obtiene el SHA móvil sellado, se compila QA release firmado con build number creciente y se distribuye mediante Firebase CLI 15.34.1 autenticada por ADC/WIF. El archivo de clave temporal se elimina incluso si falla.
 5. Guardar en evidencia el enlace de experiencia del tester (`testing_uri`), versión/build/SHA, package, dispositivo, aceptación, descarga e instalación. No usar como enlace documental el `binary_download_uri`, que caduca en una hora. Los builds duran 150 días y las invitaciones 30 días.
 
-Firebase `upc-x-4aaaa`, su App ID, las variables WIF, los cuatro secretos de firma QA y el alias `upcx-qa-testers` ya están registrados en Actions. La firma local permanece en `.release-secrets/`, excluida de Git y del contexto Docker; el titular debe custodiar su respaldo. Falta verificar WIF desde el workflow de `main`, el grupo y consentimiento de testers y la instalación real. Un APK debug de CI no acredita distribución ni uso remoto.
+Firebase `upc-x-4aaaa`, su App ID, las variables WIF, los cuatro secretos de firma QA y el alias `upcx-qa-testers` ya están registrados en Actions. El panel confirmó el 27/10/2026 plan Spark, aplicación QA, grupo con un verificador y ninguna versión distribuida. La firma local permanece en `.release-secrets/`, excluida de Git y del contexto Docker; el titular debe custodiar su respaldo. Falta verificar WIF desde el workflow de `main`, consentimiento de testers y la instalación real. Un APK debug de CI no acredita distribución ni uso remoto.
 
 ### Configurar o reparar la identidad QA
 
@@ -69,7 +69,7 @@ Render proporciona CPU/RAM, volumen de solicitudes y logs; algunas funciones, in
 | Dependencias / configuración | Readiness y config.json después de desplegar; comprobación manual en sesión real | Recibo y resultado del recorrido |
 | Problema comunicado por tester | Ticket/hallazgo con código y versión | Registro, prioridad, cambio y repetición del caso |
 
-Configurar Render → Integrations → Notifications → Email y **Only failure notifications**; configurar avisos Actions y comprobar destinatario. El email de Render no cubre éxitos ni recuperaciones; esos eventos requieren Slack si se desea ese canal. No se ha conectado ni enviado ninguna notificación durante esta implementación.
+Render → Integrations → Notifications ya muestra Email y **Only failure notifications**, comprobado en el panel el 27/10/2026 sin modificarlo. Comprobar avisos Actions, destinatario y recepción real. El email de Render no cubre éxitos ni recuperaciones; esos eventos requieren Slack si se desea ese canal. No se ha enviado ninguna notificación de prueba durante esta implementación.
 
 Un proceso vivo puede perder conexión con Neon: liveness no sustituye readiness ni garantiza alertas de dependencia. No hay alertas automáticas por SLO de errores/latencia ni observación continua de negocio en este corte. Si se necesitan, incorporar telemetría push con reglas y un ensayo verificable antes de afirmarlo en el informe.
 
@@ -108,6 +108,6 @@ El guard de procedencia exige que las ejecuciones fuente de integración y stagi
 
 Candidato y recibos son obligatorios y duran treinta días. Si la cuota impide guardarlos y descargarlos, la promoción permanece bloqueada. Los reportes auxiliares duran siete días; el APK debug de CI, un día. Que esos archivos auxiliares no puedan subirse no evita ejecutar los checks ni convierte una corrida sin candidato en una entrega aprobada.
 
-El 27/10/2026 se verificaron los presupuestos de Actions en cero con bloqueo de uso adicional. El último CI consultado aún rechazó cargas por cuota; el titular indicó reinicio del ciclo el 1/11/2026. Reducir retención o borrar reportes no elimina el consumo ya acumulado. No modificar el presupuesto ni relajar los gates para continuar.
+El 27/10/2026 se verificaron los presupuestos de Actions en cero con bloqueo de uso adicional. El CI de `main` aún rechazó cargas por cuota; el titular eligió mantener US$0 y esperar al reinicio del ciclo el 1/11/2026. Comprobar después una carga real antes de declarar resuelto el bloqueo. Reducir retención o borrar reportes no elimina el consumo ya acumulado. No modificar el presupuesto ni relajar los gates para continuar.
 
 El respaldo de la limpieza previa de reportes permanece fuera de Git en `target/artifact-backup-20261026/manifest.json`, con SHA256 y validación ZIP. Preservar ejecuciones, logs, candidatos y recibos. Ver [facturación de Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
