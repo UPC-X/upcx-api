@@ -42,7 +42,6 @@ jobs:
       MAIL_HOST: localhost
       MAIL_PORT: '1025'
       COOKIE_SECURE: 'false'
-      WEB_ORIGIN: http://127.0.0.1:8080
       MEDIA_STORAGE: local
       MAIL_PROVIDER: smtp
     steps:
@@ -135,6 +134,8 @@ jobs:
           -t upcx-staging:checked -f api/deploy/Dockerfile.staging api
       - name: Start disposable API and compiled web from the staging image
         working-directory: api
+        env:
+          WEB_ORIGIN: http://127.0.0.1:8080
         run: |
           docker run -d --name upcx-integration --network host -e DB_URL -e DB_USER -e DB_PASSWORD -e MAIL_HOST -e MAIL_PORT -e COOKIE_SECURE -e WEB_ORIGIN -e MEDIA_STORAGE -e MAIL_PROVIDER upcx-staging:checked
           python3 - <<'PY'
