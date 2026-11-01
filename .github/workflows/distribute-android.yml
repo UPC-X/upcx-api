@@ -102,7 +102,7 @@ jobs:
           python3 - <<'PY'
           import os
           import json
-          staged = json.load(open('evidence/staging/receipt.json'))
+          staged = json.load(open('../evidence/staging/receipt.json'))
           if os.environ.get('QA_API_ORIGIN') != staged['origin']:
               raise SystemExit('QA API origin must equal the verified staging receipt origin')
           PY
