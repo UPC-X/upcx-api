@@ -17,6 +17,10 @@ on:
         description: Successful staging deploy.yml run ID; required for production
         default: '0'
         required: true
+      prepare_build_access:
+        description: Prepare staging build credential group only, before initial Blueprint import
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -76,18 +80,30 @@ jobs:
           --staging-run "$STAGING_RUN"
           --staging-receipt evidence/staging/receipt.json
       - name: Deploy exact commits and verify runtime configuration
+        if: inputs.prepare_build_access != true
         env:
           RENDER_API_KEY: ${{ secrets[format('{0}_RENDER_API_KEY', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
-          RENDER_API_SERVICE_ID: ${{ vars[format('{0}_RENDER_API_SERVICE_ID', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
-          RENDER_WEB_SERVICE_ID: ${{ vars[format('{0}_RENDER_WEB_SERVICE_ID', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
-          API_ORIGIN: ${{ vars[format('{0}_API_ORIGIN', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
-          WEB_ORIGIN: ${{ vars[format('{0}_WEB_ORIGIN', env.RELEASE_ENVIRONMENT == 'staging' && 'STAGING' || 'PRODUCTION')] }}
+          RENDER_STAGING_SERVICE_ID: ${{ vars.STAGING_RENDER_SERVICE_ID }}
+          RENDER_API_SERVICE_ID: ${{ vars.PRODUCTION_RENDER_API_SERVICE_ID }}
+          RENDER_WEB_SERVICE_ID: ${{ vars.PRODUCTION_RENDER_WEB_SERVICE_ID }}
+          API_ORIGIN: ${{ vars.PRODUCTION_API_ORIGIN }}
+          WEB_ORIGIN: ${{ vars.PRODUCTION_WEB_ORIGIN }}
         run: >-
           python3 scripts/release_control.py deploy
           --candidate evidence/candidate/candidate.json
           --environment "$RELEASE_ENVIRONMENT"
           --output evidence/deployed/receipt.json
+      - name: Prepare only the dedicated staging build credential group
+        if: inputs.prepare_build_access == true
+        env:
+          RENDER_API_KEY: ${{ secrets.STAGING_RENDER_API_KEY }}
+          REPOS_READ_TOKEN: ${{ secrets.REPOS_READ_TOKEN }}
+          RENDER_WORKSPACE_ID: ${{ vars.STAGING_RENDER_WORKSPACE_ID }}
+        run: |
+          if [ "$RELEASE_ENVIRONMENT" != staging ]; then echo "Build access preparation is staging-only"; exit 1; fi
+          python3 scripts/release_control.py prepare-staging-access
       - uses: actions/upload-artifact@v4
+        if: inputs.prepare_build_access != true
         with:
           name: ${{ env.RELEASE_ENVIRONMENT }}-receipt
           path: evidence/deployed/receipt.json

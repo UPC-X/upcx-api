@@ -1,121 +1,79 @@
-# Preparar staging sin mezclar datos de producción
+# Staging gratuito con una sola URL
 
-Esta guía prepara el primer staging gratuito de UPC-X. No crea recursos al leerse ni aplica el Blueprint. La fuente final será `main`, con autodeploy desactivado; no se realiza un merge ni un despliegue como parte de esta preparación.
+Staging usa un único servicio `upcx-staging` de Render Free. Spring Boot sirve la web compilada en `/` y la API en `/api`. No se registran dominios personalizados ni se crea un sitio estático adicional. Producción mantiene sus servicios y dominios separados.
 
-**Estado comprobado el 27/10/2026:** los cambios siguen en los PR API #28, web #27 y móvil #15. El Blueprint `deploy/render.staging.yaml` y los workflows de entrega todavía no están en `main`. Crear los servicios ahora puede arrancar un build antiguo o fallar por scripts inexistentes. `autoDeployTrigger: off` evita despliegues por cambios posteriores, pero no garantiza omitir el primer build al crear un servicio.
+## Estado y coste
 
-| Dependencia | Estado verificado |
+El titular eligió no activar cobros en esta etapa y mantener Actions en US$0, esperando al reinicio de su cuota del 1/11/2026. Una carga real debe confirmar que la cuota volvió a estar disponible; el candidato descargable sigue siendo obligatorio.
+
+- **Render:** workspace Hobby confirmado `tea-db2i41gae00c73aekn2g`, sin tarjeta, límite de gasto de pipeline US$0 y avisos Email / Only failure notifications. No añadir pings, discos ni cómputo pagado. Las horas, tráfico y builds gratuitos se comparten con producción; superar cuotas puede suspender servicios o builds. La web también espera al arranque en frío de la API.
+- **Neon:** proyecto independiente `late-frog-67072428`, Ohio, Free, base `upcx_staging`, rol propietario propio y cómputo fijo de 0,25 CU. Se comprobaron suspensión por inactividad, JDBC directo con TLS verificado, permiso CREATE y ausencia de tablas de aplicación. No se ha aplicado Flyway cloud.
+- **R2:** `upcx-media-staging`, Standard, privado, sin r2.dev ni dominios públicos. La credencial S3 solo accede a ese bucket y caduca el 25/01/2027. El adaptador Java escribió, leyó y borró un PNG sintético; recibió 403 ante una ruta inexistente del bucket productivo. El bucket quedó vacío.
+- **Resend:** `notifications.upcx.tech` verificado, clave staging de solo envío limitada al dominio y remitente `no-reply@notifications.upcx.tech`. Cuotas compartidas consultadas: 100/día y 3.000/mes. No se enviaron correos de prueba externos.
+- **Cloudflare:** R2 Paid ya estaba habilitado en la cuenta; el panel mostró US$0 observado y proyectado para el ciclo 23/10–22/11. La alerta existente de US$1 avisa y no corta consumo. No activar facturación ni productos adicionales; conservar uso dentro de las cuotas incluidas. Este cambio elimina el coste de dominios de staging en Render, no modifica la facturación existente de otros proveedores.
+
+Credenciales locales cifradas con Windows DPAPI en `.release-secrets/`, excluidas de Git y Docker. Existe copia cifrada privada fuera del repositorio. No publicar claves, contraseñas, capturas de secretos ni valores en informes.
+
+## 1. Verificar y sellar los tres repositorios
+
+1. Integrar los PR revisados y con checks aprobados en `main`. Registrar SHA completos de API, web y móvil. Autodeploy productivo y staging permanecen Off.
+2. Ejecutar **Verified release candidate** desde `main` con los tres SHA. Verifica API/contrato, web y móvil; construye `deploy/Dockerfile.staging` desde el SHA API y obtiene el SHA web exacto mediante un secreto BuildKit.
+3. El contenedor sirve ambos componentes. Playwright prueba esa web compilada y la API desde un mismo origen, sin servidor Vite. Los smokes Python/Dart usan la misma API y Mailpit sintético.
+4. Exigir corrida exitosa y `candidate/candidate.json` descargable. No saltar el gate por falta de cuota. Mantener `STAGING_AUTO_DEPLOY_ENABLED` sin activar.
+
+`/release.json` identifica ambos SHA empaquetados y `/config.json` devuelve `{"apiBase":""}`. Se sirven sin caché; los assets con hash usan caché inmutable. Las rutas SPA no sustituyen errores de `/api`, health ni archivos ausentes.
+
+## 2. Preparar acceso privado al build antes de importar
+
+El repositorio web es privado y el secreto `REPOS_READ_TOKEN` ya existe en Actions. No copiarlo al chat ni pasarlo como Docker ARG.
+
+1. Registrar en Actions `STAGING_RENDER_WORKSPACE_ID=tea-db2i41gae00c73aekn2g`, después de confirmar el workspace.
+2. Ejecutar **Promote verified candidate** desde `main`, entorno `staging`, run ID del candidato y `prepare_build_access=true`.
+3. Tras comprobar el mismo gate de candidato, el workflow prepara únicamente el grupo `upcx-staging-build`, con el archivo secreto `upcx-web-read-token`. No crea servicios, despliega ni produce un recibo de aceptación.
+4. El Blueprint referencia ese grupo. Render monta el archivo solo en la instrucción de build que obtiene el código. Está excluido del contexto copiado y de Git. El runtime usa un usuario sin privilegios.
+5. Al renovar el token de lectura en Actions, repetir esta preparación antes de un nuevo build. Nunca vincular el grupo a producción.
+
+## 3. Crear un solo servicio de staging
+
+Con candidato descargable y acceso de build preparado, importar un Blueprint nuevo desde `UPC-X/upcx-api`, rama `main`, archivo `deploy/render.staging.yaml`.
+
+Revisar: un único `upcx-staging`, Dockerfile `deploy/Dockerfile.staging`, **Free**, Ohio, liveness `/actuator/health/liveness`, autodeploy Off, sin dominios ni discos. No importar el Blueprint productivo ni crear `upcx-web-staging`.
+
+Introducir en Render, sin publicar valores:
+
+| Variable | Fuente |
 |---|---|
-| Neon | Proyecto independiente `upcx-staging` (`late-frog-67072428`), Ohio, organización Free, cómputo fijo 0,25 CU. Base vacía y rol propietario propios; permiso de creación comprobado. El endpoint pasó a `idle` y registró suspensión por inactividad. |
-| R2 | Bucket `upcx-media-staging`, Standard, ENAM. Escritura, lectura y borrado de un objeto sintético comprobados por MCP; bucket vacío al terminar. `r2.dev` deshabilitado y sin dominios públicos. Falta la credencial S3 limitada al bucket: la conexión necesita `Account API Tokens Write` para crearla. La prueba administrativa no acredita todavía el acceso S3 de la API. |
-| Resend | Dominio `notifications.upcx.tech` verificado y envío habilitado. Clave `upcx-api-staging` creada con `sending_access`, restringida al dominio. Custodia local cifrada con Windows DPAPI en `.release-secrets/`, excluida de Git y del contexto Docker; transferencia a Render pendiente. |
-| Render | Solo existen API/web productivas, ambas con autodeploy Off. Staging todavía no creado. |
-| DNS | Los NS autoritativos son `tech-domains.*.orderbox-dns.com`; la zona no está en la conexión Cloudflare. Los CNAME se configurarán en el proveedor DNS actual cuando existan los destinos Render reales. |
-| Actions | El último CI consultado rechazó las subidas por cuota. Mantener el presupuesto de cero; no iniciar la promoción sin candidato descargable. |
+| `UPCX_WEB_SHA` | SHA web completo del candidato |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Neon staging, conexión directa |
+| `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Credencial S3 del bucket staging |
+| `RESEND_API_KEY` | Clave de envío staging |
 
-## Coste y límites
-
-- **Neon:** organización Free y 0,25 CU; suspensión observada. No se habilitó facturación.
-- **Render:** API Free y web estática, autodeploy Off; no añadir pings ni cómputo pagado. Las horas gratuitas se comparten con producción.
-- **Resend:** límites de cuenta consultados: 100 correos/día y 3.000/mes, con 10 usados en el ciclo y cero ese día. Producción y staging comparten la cuota. La creación de la clave no envía correo ni cambia el plan.
-- **R2:** Standard incluye cuota gratuita compartida de almacenamiento y operaciones; superar la cuota puede generar cobros. Ya existe una alerta de presupuesto activa de US$1. Es un aviso, no un corte de consumo ni un tope de facturación. La conexión OAuth permite consultar esa alerta, pero no las suscripciones de facturación: la verificación de importes actuales requiere el panel Billing del titular. No se activó ningún producto, plan ni servicio adicional de pago.
-- **Actions:** conservar presupuesto de cero y candidato/recibos obligatorios. Borrar reportes no elimina el consumo ya acumulado del ciclo.
-
-Referencias: [R2 precios](https://developers.cloudflare.com/r2/pricing/), [avisos de presupuesto](https://developers.cloudflare.com/billing/manage/budget-alerts/), [límites Resend](https://resend.com/docs/knowledge-base/account-quotas-and-limits).
-
-## 1. Preparar Neon vacío y una identidad nueva
-
-1. En la cuenta Neon del titular, crear un proyecto gratuito `upcx-staging` en la región compatible con la API de Ohio. Usar un proyecto vacío: no clonar una rama productiva con sus cuentas, mensajes o constancias.
-2. Crear un rol nuevo para staging y una base `upcx_staging` de su propiedad. Ese rol debe poder crear las tablas y objetos de Flyway en su base; no reutilizar el usuario/contraseña de producción. Conservar aislamiento de proyecto y datos aunque el proveedor permita privilegios amplios dentro del proyecto nuevo.
-3. En **Connect**, seleccionar esa base y ese rol; elegir conexión **directa**, sin hostname `-pooler`, para las migraciones Flyway. Confirmar que el host pertenece al proyecto staging y que la base aún no contiene tablas de UPC-X. Flyway creará el esquema desde las migraciones del candidato.
-4. Preparar estas tres variables para introducirlas directamente en Render cuando se cree la API: `DB_URL`, `DB_USER`, `DB_PASSWORD`. No poner usuario o contraseña dentro de la URL, en Git, capturas o chat.
-
-Formato JDBC de referencia, con host de staging real obtenido de Neon:
+Formato de DB_URL, sin usuario ni contraseña dentro de la URL:
 
 ```text
 jdbc:postgresql://HOST_DIRECTO_STAGING:5432/upcx_staging?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&channelBinding=require
 ```
 
-`verify-full` valida certificado y hostname mediante el almacén de confianza de Java. No sustituirlo por un modo que acepte cualquier certificado. Mantener suspensión de cómputo y cuotas gratuitas; no habilitar facturación para completar esta guía. Ver [conexiones Neon](https://neon.com/docs/connect/connect-from-any-app) y [TLS de pgJDBC](https://jdbc.postgresql.org/documentation/use/).
+La creación puede iniciar un build. Mantener `main` en el SHA API acordado durante el arranque; el build inicial no sustituye la promoción. El perfil `production` activa protecciones y cookies Secure; los recursos y credenciales propios determinan el aislamiento de staging. El origen CORS se obtiene de la URL asignada al propio servicio.
 
-## 2. Preparar R2 privado
+No hacen falta CNAME staging ni cambios en Namify/Cloudflare DNS. Los registros productivos permanecen en el panel DNS actual.
 
-1. En la cuenta Cloudflare que ya utiliza el producto, crear el bucket **Standard** `upcx-media-staging`. Mantener deshabilitados el acceso público, `r2.dev` y dominios públicos del bucket: las imágenes privadas se sirven por la API.
-2. Crear una credencial S3 de R2 con permiso **Object Read & Write**, restringida exclusivamente a ese bucket. No reutilizar una clave limitada al bucket productivo ni dar acceso a todos los buckets para evitar configurar el nuevo permiso.
-3. Copiar en el formulario seguro de Render `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`. El endpoint es el endpoint S3 HTTPS de la cuenta, no una URL pública de imágenes. El Blueprint ya fija `R2_BUCKET=upcx-media-staging`.
-4. Mantener el bucket inicialmente vacío y confirmar las cuotas de la cuenta existente. Si el proveedor solicita activar un producto con facturación, detener esa activación y revisarla con el titular antes de continuar.
+## 4. Registrar el destino real y promover
 
-No se necesita CORS público del bucket para la app: el backend es quien accede a R2. Ver [inicio de R2](https://developers.cloudflare.com/r2/get-started/) y [credenciales S3 y permisos](https://developers.cloudflare.com/r2/api/s3/tokens/).
+Render asignará el hostname HTTPS gratuito. No deducirlo del nombre del servicio.
 
-## 3. Preparar Resend con dominio ya verificado
+- `STAGING_RENDER_SERVICE_ID`: ID real de `upcx-staging`.
+- `QA_API_ORIGIN`: origen HTTPS real asignado por Render, sin ruta. Se usa en Android firmado y debe coincidir con el recibo.
+- `STAGING_RENDER_API_KEY`: secreto ya existente en Actions.
 
-1. Comprobar en Resend que `notifications.upcx.tech` continúa verificado y permite el remitente `no-reply@notifications.upcx.tech`, definido como `MAIL_FROM` en el Blueprint.
-2. Crear una clave independiente de **Sending access** limitada a ese dominio y guardarla como `RESEND_API_KEY` directamente en Render. No dar acceso completo a la cuenta ni publicar la clave en variables de la web.
-3. Usar solamente destinatarios de prueba acordados y respetar las cuotas gratuitas compartidas. El alta de infraestructura no envía invitaciones ni correos por sí misma; la prueba posterior de OTP sí envía un mensaje al destinatario elegido.
+No usar las antiguas variables de staging para dos servicios ni los hosts `api-staging.upcx.tech` / `app-staging.upcx.tech`. Eliminar esas variables si se hubieran creado; no retirar variables productivas. Hasta conocer el hostname, no configurar una URL ficticia para distribución.
 
-Al reutilizar un dominio de envío ya verificado no hace falta inventar otro subdominio de correo. Si el dominio perdió su verificación, corregir los registros exactos que muestre Resend antes de probar OTP. Ver [permisos de claves Resend](https://resend.com/changelog/new-api-key-permissions).
+Ejecutar **Promote verified candidate** con el mismo run ID, `environment=staging` y `prepare_build_access=false`. El controlador exige servicio Free, repositorio/nombre correctos, autodeploy Off y ausencia de dominios personalizados. Fija el SHA web, despliega el SHA API exacto y comprueba live, readiness, configuración same-origin y ambos SHA empaquetados. Solo entonces guarda `staging-receipt/receipt.json` (schema 2, layout single-service).
 
-## 4. Revisar y sellar el código antes de importar
+## 5. Aceptación y entrega
 
-1. Mantener Off en la API/web productivas del panel Render. En esta feature, `render.yaml` también queda con `autoDeployTrigger: 'off'` para reconciliar Git con el panel; no importar staging como si fuera el Blueprint productivo.
-2. Revisar los PR de API, web y móvil. Antes de acordar la integración a `main`, verificar dependencias preparadas, ausencia de secretos y los checks. Esta guía no autoriza ni realiza ese merge automáticamente.
-3. Tras la integración controlada, verificar en `main` el Blueprint, los workflows, `scripts/write-runtime-config.mjs` y `scripts/check-preview-build.mjs` de la web. Registrar los tres SHA finales de 40 caracteres.
-4. Resolver primero el espacio de artefactos y ejecutar **Verified release candidate** desde `main` con esos SHA. Debe terminar exitosamente y guardar `candidate/candidate.json`; una corrida sin candidato descargable no basta. Los reportes de integración son opcionales y duran siete días; candidato y recibos obligatorios conservan treinta días.
-5. Mantener `STAGING_AUTO_DEPLOY_ENABLED` sin activar mientras los servicios y DNS no estén preparados. No promover producción ni relajar los gates para saltar la cuota.
+Validar OTP con un destinatario acordado, sesión y logout, rutas directas, publicación/imagen, conversación, acuerdo y comprobante privado. Completar respaldo/restauración y ensayo de alerta/recuperación con datos de prueba. Android se distribuye solo al grupo acordado y consentido, con el origen del recibo verificado.
 
-## 5. Crear solamente los dos recursos de staging
+Producción sigue desplegando API y web separadas por sus SHA del mismo candidato. La aceptación de staging no prueba por sí sola DNS/CORS/cookies entre los hosts productivos; verificar esa configuración durante su entrega. UI/UX queda para la fase final indicada por el titular.
 
-Con dependencias completas y candidato revisado, abrir un **Blueprint nuevo de staging** desde el repositorio API, rama `main`, y seleccionar el archivo `deploy/render.staging.yaml`. Si el flujo no permite elegir ese archivo, configurar los dos servicios manualmente con esos mismos campos; no sustituir el Blueprint productivo ni cambiar el archivo raíz para crear staging.
-
-Comprobar la vista previa antes de confirmar:
-
-| Recurso | Fuente y configuración |
-|---|---|
-| `upcx-api-staging` | `UPC-X/upcx-api`, `main`, Docker, **Free**, Ohio, `/actuator/health/liveness`, autodeploy Off |
-| `upcx-web-staging` | `UPC-X/upcx-web`, `main`, sitio estático sin plan de cómputo, `dist/`, autodeploy Off |
-
-El Blueprint usa `sync: false` para solicitar secretos **durante la creación inicial**. Introducirlos directamente en Render:
-
-| Campos | Origen privado |
-|---|---|
-| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Base y rol nuevos de Neon staging |
-| `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Credencial S3 limitada al bucket staging |
-| `RESEND_API_KEY` | Clave de envío del dominio verificado |
-
-Los valores no deben enviarse por chat ni guardarse en el informe. `sync: false` no vuelve a solicitar valores al actualizar un Blueprint existente: cualquier secreto nuevo se añade manualmente al servicio correspondiente. Ver [variables secretas de Blueprints](https://render.com/docs/blueprint-spec#prompting-for-secret-values).
-
-La configuración pública ya incluye cookies seguras mediante el perfil `production`, medios R2, correo Resend, `WEB_ORIGIN=https://app-staging.upcx.tech,https://upc-x.github.io` y el origen web `UPCX_API_ORIGIN=https://api-staging.upcx.tech`. El nombre del perfil indica protecciones de ejecución; la separación staging la determinan sus recursos, datos y credenciales.
-
-La creación puede iniciar builds inmediatamente. Evitar nuevos merges durante este arranque y comprobar qué commits usó Render; el build inicial por sí solo no acredita una promoción del candidato. Si un build falla, conservar el diagnóstico y corregir staging, sin cambiar a un plan pagado ni tocar producción. La primera entrega verificada se realiza después por los SHA exactos del candidato.
-
-## 6. Configurar DNS y registrar los identificadores
-
-Después de crear cada servicio, Render mostrará su hostname y el destino requerido para su dominio. No inventar esos destinos a partir del nombre del servicio ni apuntar los subdominios de staging a producción.
-
-| Registro CNAME en la zona `upcx.tech` | Destino |
-|---|---|
-| `api-staging` | Valor exacto mostrado por el servicio API staging creado |
-| `app-staging` | Valor exacto mostrado por el sitio web staging creado |
-
-Registrar ambos dominios en sus respectivos servicios y esperar verificación DNS/TLS de Render. CNAME contiene solo hostname, sin `https://`, puerto o ruta. Mantener los hosts productivos y los registros de correo actuales. Web y API necesitan los subdominios del mismo sitio `upcx.tech` para la sesión cookie; no dar por equivalente una prueba entre dos hosts gratuitos distintos.
-
-Con los IDs reales ya disponibles, registrar en GitHub las variables no secretas:
-
-```text
-STAGING_RENDER_API_SERVICE_ID = ID real de upcx-api-staging
-STAGING_RENDER_WEB_SERVICE_ID = ID real de upcx-web-staging
-STAGING_API_ORIGIN = https://api-staging.upcx.tech
-STAGING_WEB_ORIGIN = https://app-staging.upcx.tech
-```
-
-`STAGING_RENDER_API_KEY` ya está guardado como secret de Actions. Ningún ID de ejemplo sustituye un servicio real; comprobar nombre, repositorio, tipo y autodeploy Off antes de registrarlo.
-
-## 7. Primera promoción y aceptación
-
-Ejecutar **Promote verified candidate** desde `main`, con `environment=staging` y el run ID de integración exitoso. El controlador verifica procedencia, despliega API/web por SHA exacto, comprueba `live`, readiness y `/config.json`, y guarda un recibo staging únicamente si pasa todo. No copiar el run ID de una corrida fallida ni de otra rama.
-
-Tras DNS/TLS y la entrega técnica, comprobar un recorrido real con datos de prueba: OTP acordado, sesión web, publicación/imagen, conversación, acuerdo y constancia privada. Registrar versión, resultado y evidencia. Solo después considerar activar staging automático, distribuir Android QA a testers consentidos y comenzar entrevistas. El recibo técnico no sustituye revisión humana ni auditoría UX. Producción conserva su promoción explícita posterior al respaldo/restauración y aceptación del mismo candidato.
-
-No configurar pings para mantener despierto Render Free. Dejar que staging duerma fuera de las sesiones reales y revisar las cuotas compartidas de Render, Neon, R2, Resend y Actions. La preparación o el arranque en frío no acreditan disponibilidad continua.
-
-La estructura del Blueprint se valida con el [JSON Schema oficial de Render](https://render.com/schema/render.yaml.json). Esa validación comprueba campos; no demuestra permisos, recursos creados, DNS/TLS ni conectividad con proveedores.
+Referencias: [Render Free](https://render.com/docs/free), [secretos Docker](https://render.com/docs/docker-secrets), [Blueprints](https://render.com/docs/blueprint-spec), [R2 precios](https://developers.cloudflare.com/r2/pricing/). El procedimiento general, distribución y recuperación están en [release-runbook.md](release-runbook.md).
