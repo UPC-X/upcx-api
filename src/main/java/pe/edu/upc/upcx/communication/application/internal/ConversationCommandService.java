@@ -13,15 +13,16 @@ import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 public class ConversationCommandService {
     private final ConversationRepository conversations;
     private final MarketplaceContextFacade marketplace;
+    private final StudentBlockService blocks;
 
-    public ConversationCommandService(ConversationRepository conversations, MarketplaceContextFacade marketplace) {
-        this.conversations = conversations; this.marketplace = marketplace;
+    public ConversationCommandService(ConversationRepository conversations, MarketplaceContextFacade marketplace, StudentBlockService blocks) {
+        this.conversations = conversations; this.marketplace = marketplace; this.blocks = blocks;
     }
 
     /** Opens the buyer's conversation with the seller, or keeps the one they already have. */
     @Transactional
     public void contact(UUID buyer, UUID listingId) {
-        marketplace.requireOpenToBuyer(listingId, buyer);
+        blocks.requireContactOpen(buyer, marketplace.requireOpenToBuyer(listingId, buyer));
         conversations.openIfAbsent(UUID.randomUUID(), listingId, buyer);
     }
 
@@ -32,7 +33,7 @@ public class ConversationCommandService {
 
     @Transactional
     public void post(UUID sender, UUID conversationId, String content, UUID clientId) {
-        lockedParticipant(sender, conversationId);
+        var conversation = lockedParticipant(sender, conversationId);
         if (clientId != null) {
             var previous = conversations.delivery(conversationId, sender, clientId);
             if (previous.isPresent()) {
@@ -40,6 +41,8 @@ public class ConversationCommandService {
                 return;
             }
         }
+        // After the retry check: a message delivered before the block still answers its own retry.
+        blocks.requireContactOpen(conversation.buyerId(), conversation.sellerId());
         conversations.insert(Message.post(conversationId, sender, content, clientId));
         conversations.recordActivity(conversationId);
     }

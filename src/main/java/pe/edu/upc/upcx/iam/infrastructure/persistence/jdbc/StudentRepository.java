@@ -41,6 +41,10 @@ public class StudentRepository {
         return db.sql("SELECT verified FROM students WHERE id = ?").param(id).query(Boolean.class).single();
     }
 
+    public boolean existsVerified(UUID id) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM students WHERE id = ? AND verified)").param(id).query(Boolean.class).single();
+    }
+
     public boolean hasPassword(UUID id) {
         return db.sql("SELECT password_hash IS NOT NULL FROM students WHERE id = ?").param(id).query(Boolean.class).single();
     }

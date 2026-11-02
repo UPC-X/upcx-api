@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import pe.edu.upc.upcx.communication.application.internal.outboundservices.ConversationDeals;
 import pe.edu.upc.upcx.communication.infrastructure.persistence.jdbc.ConversationQueryRepository;
 import pe.edu.upc.upcx.communication.infrastructure.persistence.jdbc.ConversationQueryRepository.InboxPage;
+import pe.edu.upc.upcx.communication.infrastructure.persistence.jdbc.StudentBlockRepository;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
 
@@ -15,9 +16,10 @@ import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
 public class ConversationQueryService {
     private final ConversationQueryRepository conversations;
     private final ConversationDeals deals;
+    private final StudentBlockRepository blocks;
 
-    public ConversationQueryService(ConversationQueryRepository conversations, ConversationDeals deals) {
-        this.conversations = conversations; this.deals = deals;
+    public ConversationQueryService(ConversationQueryRepository conversations, ConversationDeals deals, StudentBlockRepository blocks) {
+        this.conversations = conversations; this.deals = deals; this.blocks = blocks;
     }
 
     public Map<String,Object> opened(UUID listingId, UUID buyerId) { return conversations.byListingAndBuyer(listingId, buyerId); }
@@ -43,6 +45,9 @@ public class ConversationQueryService {
     public Map<String,Object> detail(UUID student, UUID id, boolean includeMessages) {
         var header = requireParticipant(student, id);
         var detail = new HashMap<>(header);
+        var other = (UUID) (student.equals(header.get("buyer_id")) ? header.get("seller_id") : header.get("buyer_id"));
+        detail.put("contact_closed", blocks.existsBetween(student, other));
+        detail.put("blocked_by_me", blocks.has(student, other));
         detail.put("messages", includeMessages ? conversations.recentMessages(id) : List.of());
         var history = deals.deals(id);
         var current = history.isEmpty() ? null : history.get(0);

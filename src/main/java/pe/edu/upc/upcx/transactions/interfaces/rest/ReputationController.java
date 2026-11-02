@@ -21,8 +21,7 @@ public class ReputationController {
 
     @GetMapping("/students/{id}") Object studentProfile(HttpServletRequest req, @PathVariable UUID id,
         @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {
-        iam.currentStudentId(req);
-        return reputation.studentProfile(id, new Pagination(limit, offset));
+        return reputation.studentProfile(iam.currentStudentId(req), id, new Pagination(limit, offset));
     }
     @GetMapping("/me/history") Object history(HttpServletRequest req, @RequestParam(defaultValue="buying") String role,
         @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="0") int offset) {

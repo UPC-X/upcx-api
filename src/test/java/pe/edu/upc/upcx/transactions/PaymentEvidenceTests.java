@@ -118,6 +118,6 @@ class PaymentEvidenceTests {
     private static CommunicationContextFacade participants(Conversation conversation) {
         var conversations = mock(ConversationRepository.class);
         when(conversations.findById(conversation.id())).thenReturn(Optional.of(conversation));
-        return new CommunicationContextFacade(new ConversationCommandService(conversations, null), null, conversations);
+        return new CommunicationContextFacade(new ConversationCommandService(conversations, null, null), null, conversations, null);
     }
 }
