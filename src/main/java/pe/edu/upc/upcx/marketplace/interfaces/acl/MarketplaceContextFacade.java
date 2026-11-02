@@ -23,8 +23,12 @@ public class MarketplaceContextFacade {
             listing.details().continuous());
     }
 
-    /** A buyer can open a conversation only on an available listing of someone else. */
-    public void requireOpenToBuyer(UUID listingId, UUID buyer) { locked(listingId).ensureOpenTo(buyer); }
+    /** A buyer can open a conversation only on an available listing of someone else. Answers who its seller is. */
+    public UUID requireOpenToBuyer(UUID listingId, UUID buyer) {
+        var listing = locked(listingId);
+        listing.ensureOpenTo(buyer);
+        return listing.sellerId();
+    }
 
     /** Support keeps the listing locked until the report and its review marker have both been saved. */
     public void requireReportable(UUID listingId, UUID reporter) {

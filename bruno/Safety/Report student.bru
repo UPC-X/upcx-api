@@ -1,0 +1,31 @@
+meta {
+  name: Report student
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/students/{{sellerId}}/reports
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "reason": "harassment",
+    "detail": "Reporte sintético: mensajes insistentes de demostración.",
+    "conversationId": "{{conversationId}}"
+  }
+}
+
+docs {
+  Sobre otra persona, con una conversación compartida y un mensaje suyo como referencia opcional (`messageId` exige `conversationId`). Repetirlo mientras siga `open` o `reviewing` responde 409 `student_report.already_open`. No aplica ninguna sanción automática.
+}

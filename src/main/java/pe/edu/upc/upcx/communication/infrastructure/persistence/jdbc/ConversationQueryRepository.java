@@ -48,6 +48,8 @@ public class ConversationQueryRepository {
 
     public InboxPage inboxPage(UUID student, UUID listingId, boolean unread, Pagination page) {
         var base = "SELECT c.*,l.title,s.name AS seller_name,b.name AS buyer_name,"
+            + " EXISTS (SELECT 1 FROM student_blocks x WHERE (x.blocker_id=c.buyer_id AND x.blocked_id=l.seller_id) OR (x.blocker_id=l.seller_id AND x.blocked_id=c.buyer_id)) AS contact_closed,"
+            + " EXISTS (SELECT 1 FROM student_blocks x WHERE x.blocker_id=? AND x.blocked_id IN (c.buyer_id,l.seller_id)) AS blocked_by_me,"
             + " (SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,"
             + " (SELECT max(m.created_at) FROM messages m WHERE m.conversation_id=c.id) AS last_message_at,"
             + " (SELECT count(*) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>?"
@@ -55,7 +57,7 @@ public class ConversationQueryRepository {
             + " FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id"
             + " WHERE c.buyer_id=? OR l.seller_id=?";
         var filter = " FROM (" + base + ") inbox WHERE (CAST(? AS uuid) IS NULL OR listing_id=?) AND (NOT ? OR unread_count>0)";
-        var args = new ArrayList<Object>(Arrays.asList(student, student, student, student, listingId, listingId, unread));
+        var args = new ArrayList<Object>(Arrays.asList(student, student, student, student, student, listingId, listingId, unread));
         var total = db.sql("SELECT count(*)" + filter).params(args.toArray()).query(Long.class).single();
         args.add(page.limit()); args.add(page.offset());
         var items = db.sql("SELECT *" + filter + " ORDER BY last_activity_at DESC,id DESC LIMIT ? OFFSET ?")

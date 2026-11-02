@@ -19,7 +19,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI 0.8.0](docs/openapi.json) incluye 52 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
+[OpenAPI 0.9.0](docs/openapi.json) incluye 56 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
@@ -93,6 +93,7 @@ Configurar secretos de Render:
 | `MAIL_FROM` | `no-reply@notifications.upcx.tech` |
 | `BREVO_API_KEY` | Opcional: primer respaldo de correo |
 | `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` | Opcional: segundo respaldo de correo |
+| `MODERATION_EMAIL` | Buzón del responsable que recibe el aviso de cada reporte |
 
 `production` exige base de datos, cookies seguras, R2 y Resend, y conserva archivos fuera del disco efímero. Local: `MEDIA_STORAGE=local` y `MAIL_PROVIDER=smtp` para volumen de fotos y Mailpit.
 
@@ -178,6 +179,20 @@ V11 añade tablas y una columna con valor predeterminado sin reescribir estados 
 - `GET /api/students/{id}` añade `completed_deals_count`, total exacto de compras y ventas completadas, independiente de la página de reseñas. `sales_count` mantiene su significado de ventas. El desglose y el promedio siguen contando la reseña más reciente por autor; valoraciones positivas son las de 4 y 5 estrellas.
 - La recepción pública tiene un presupuesto independiente por dirección resuelta por el servidor: cinco consultas por hora. Configuración: `upcx.rate-limits.guest-support.limit` y `.window`. Una respuesta 429 incluye `Retry-After`. El perfil de producción ya usa el procesamiento nativo de cabeceras de proxy de Tomcat; conservar la confianza limitada a proxies internos y comprobar la IP resuelta al configurar el alojamiento.
 - Consultas de visitantes y de usuarios se revisan en la misma cola privada. No copiar mensajes, correos, tokens ni comprobantes reales al informe. Las demostraciones técnicas utilizan datos sintéticos.
+
+## Incremento 0.9.0: seguridad entre personas
+
+- `POST`/`DELETE /api/students/{id}/block` y `GET /api/me/blocks`. Un bloqueo cierra el contacto nuevo en ambos sentidos con `403 contact.closed`, sin decir quién bloqueó: abrir conversación, enviar mensajes, y proponer, reprogramar o aceptar acuerdos. El historial sigue visible y un acuerdo abierto se puede cancelar, confirmar o cerrar por inasistencia, para que ninguna reserva quede atrapada. Los avisos de cada persona salen del catálogo de la otra.
+- `POST /api/students/{id}/reports` registra un reporte sobre una persona, con una conversación compartida y un mensaje suyo como referencia opcional. No aplica sanciones ni avisa a la persona reportada.
+- Cada reporte, sobre una persona o sobre un aviso, envía después de guardarse un correo a `MODERATION_EMAIL` con su identificador y motivo, sin nombres, correos ni detalle. Si el envío falla o la variable falta, el reporte se conserva y el log lo indica. Revisar con:
+
+```sql
+SELECT id,reporter_id,reported_id,conversation_id,message_id,reason,detail,status,created_at FROM student_reports WHERE status<>'closed' ORDER BY created_at;
+-- UPDATE student_reports SET status='reviewing' WHERE id='REPORTE_UUID'::uuid;
+-- UPDATE student_reports SET status='closed' WHERE id='REPORTE_UUID'::uuid;
+```
+
+V14 solo añade tablas. La cola de moderación con responsable y tiempos de respuesta sigue pendiente.
 
 Los workflows `integration.yml`, `deploy.yml` y `distribute-android.yml` implementan comprobación de los tres repositorios, promoción por commit exacto y distribución QA. Configuración, requisitos y recuperación: [runbook de entrega](docs/release-runbook.md). Los Blueprints en `deploy/` son propuestas para entornos separados: su existencia no acredita recursos desplegados.
 

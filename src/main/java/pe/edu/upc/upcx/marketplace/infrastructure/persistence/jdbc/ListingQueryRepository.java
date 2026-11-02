@@ -21,6 +21,9 @@ public class ListingQueryRepository {
         + " AND (l.title ILIKE ? OR l.description ILIKE ?) AND (? = '' OR l.campus = ?) AND (? = '' OR l.category = ?)"
         + " AND (? = '' OR l.condition = ?) AND (? = '' OR l.type = ?)"
         + " AND (CAST(? AS numeric) IS NULL OR l.price >= CAST(? AS numeric)) AND (CAST(? AS numeric) IS NULL OR l.price <= CAST(? AS numeric))";
+    // A block in either direction keeps the seller out of the viewer's catalog.
+    private static final String WITHOUT_BLOCKS = " AND (CAST(? AS uuid) IS NULL OR NOT EXISTS (SELECT 1 FROM student_blocks x"
+        + " WHERE (x.blocker_id=? AND x.blocked_id=l.seller_id) OR (x.blocker_id=l.seller_id AND x.blocked_id=?)))";
     private final JdbcClient db;
 
     public record CatalogPage(List<Map<String,Object>> items, long total) {}
@@ -34,8 +37,9 @@ public class ListingQueryRepository {
     public CatalogPage search(UUID viewer, SearchListingsQuery query, UUID sellerId) {
         var term = "%" + query.text() + "%";
         var filters = Arrays.asList(term, term, query.campus(), query.campus(), query.category(), query.category(),
-            query.condition(), query.condition(), query.type(), query.type(), query.minPrice(), query.minPrice(), query.maxPrice(), query.maxPrice(), sellerId, sellerId);
-        var from = ACTIVE_LISTINGS + " AND (CAST(? AS uuid) IS NULL OR l.seller_id=?)";
+            query.condition(), query.condition(), query.type(), query.type(), query.minPrice(), query.minPrice(), query.maxPrice(), query.maxPrice(), sellerId, sellerId,
+            viewer, viewer, viewer);
+        var from = ACTIVE_LISTINGS + " AND (CAST(? AS uuid) IS NULL OR l.seller_id=?)" + WITHOUT_BLOCKS;
         var total = db.sql("SELECT count(*)" + from).params(filters.toArray()).query(Long.class).single();
         var pageArgs = new ArrayList<Object>(filters); pageArgs.add(query.page().limit()); pageArgs.add(query.page().offset());
         pageArgs.add(0, viewer);

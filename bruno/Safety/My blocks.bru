@@ -1,0 +1,19 @@
+meta {
+  name: My blocks
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/me/blocks?limit=20&offset=0
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}

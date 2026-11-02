@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body. Every response carries X-Request-Id, the id the API writes on its log lines for that call; quote it when reporting a problem. /api/docs shows this document in the browser, read-only."
   },
   "servers": [
@@ -23,7 +23,8 @@
     { "name": "Conversations", "description": "One conversation per listing and buyer, with its messages." },
     { "name": "Deals", "description": "Meetings arranged inside a conversation, from the proposal to the reviews." },
     { "name": "Payment evidence", "description": "Optional receipts the participants declare; UPC-X does not verify payments." },
-    { "name": "Inbox and support", "description": "Notifications, unread counters and private support requests." }
+    { "name": "Inbox and support", "description": "Notifications, unread counters and private support requests." },
+    { "name": "Safety", "description": "Blocks between students and reports about their conduct." }
   ],
   "security": [
     {
@@ -1043,7 +1044,9 @@
           "buyer_name",
           "last_message",
           "last_message_at",
-          "unread_count"
+          "unread_count",
+          "contact_closed",
+          "blocked_by_me"
         ],
         "properties": {
           "id": {
@@ -1090,6 +1093,14 @@
             "type": "integer",
             "minimum": 0,
             "description": "Counterpart messages after the student's last read."
+          },
+          "contact_closed": {
+            "type": "boolean",
+            "description": "True when a block in either direction closes new contact in this conversation. It does not say who blocked whom."
+          },
+          "blocked_by_me": {
+            "type": "boolean",
+            "description": "True when the signed-in student blocked the counterpart."
           }
         }
       },
@@ -1460,7 +1471,8 @@
           "no_show_declarations",
           "reviews",
           "rating_breakdown",
-          "active_listings_count"
+          "active_listings_count",
+          "blocked_by_me"
         ],
         "properties": {
           "id": {
@@ -1553,6 +1565,10 @@
             "type": "integer",
             "minimum": 0,
             "description": "The student's listings with status available or reserved, before pagination."
+          },
+          "blocked_by_me": {
+            "type": "boolean",
+            "description": "True when the signed-in student blocked this student. Nothing tells a student that someone blocked them."
           }
         }
       },
@@ -1575,7 +1591,9 @@
           "messages",
           "deal",
           "deal_history",
-          "reviews"
+          "reviews",
+          "contact_closed",
+          "blocked_by_me"
         ],
         "properties": {
           "id": {
@@ -1662,6 +1680,14 @@
               "$ref": "#/components/schemas/ReviewRecord"
             },
             "description": "Reviews of the current deal (deal); those of earlier deals are in deal_history."
+          },
+          "contact_closed": {
+            "type": "boolean",
+            "description": "True when a block in either direction closes new contact in this conversation. The history stays readable and an open deal can still be closed. It does not say who blocked whom."
+          },
+          "blocked_by_me": {
+            "type": "boolean",
+            "description": "True when the signed-in student blocked the counterpart."
           }
         }
       },
@@ -2247,6 +2273,125 @@
               "reviewing",
               "closed"
             ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StudentReportInput": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "harassment",
+              "threats",
+              "fraud",
+              "spam",
+              "inappropriate",
+              "other"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "A conversation the reporter shares with the reported student."
+          },
+          "messageId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "A message the reported student sent in conversationId, which it requires."
+          }
+        },
+        "description": "Report on another student's conduct. The reason is required; a blank explanation is stored as null."
+      },
+      "StudentReportReceipt": {
+        "type": "object",
+        "required": [
+          "id",
+          "reported_id",
+          "conversation_id",
+          "message_id",
+          "reason",
+          "detail",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reported_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "message_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "harassment",
+              "threats",
+              "fraud",
+              "spam",
+              "inappropriate",
+              "other"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "reviewing",
+              "closed"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StudentBlock": {
+        "type": "object",
+        "required": [
+          "student_id",
+          "name",
+          "created_at"
+        ],
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           },
           "created_at": {
             "type": "string",
@@ -3644,7 +3789,7 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Available listings only. Keeps one conversation per listing and buyer."
+        "description": "Available listings only. Keeps one conversation per listing and buyer. A block in either direction answers 403 contact.closed."
       }
     },
     "/conversations": {
@@ -3852,7 +3997,7 @@
             }
           }
         },
-        "description": "clientId is optional. The key is scoped to the sender and the conversation: a retry with the same content duplicates neither the message nor its activity; reusing it with different content answers 409. Per-student budget of 60 requests per minute by default, shared across threads and sessions."
+        "description": "clientId is optional. The key is scoped to the sender and the conversation: a retry with the same content duplicates neither the message nor its activity; reusing it with different content answers 409. A block in either direction answers 403 contact.closed, except for the retry of a message already delivered. Per-student budget of 60 requests per minute by default, shared across threads and sessions."
       },
       "get": {
         "summary": "Get new messages in your conversation",
@@ -3956,7 +4101,7 @@
             }
           }
         },
-        "description": "At most one open deal (proposed or agreed) per conversation (409 deal.exists). After a cancellation or a no-show, the parties can propose another one in the same chat, up to 3 unfulfilled per conversation (409 deal.attempts_exhausted). On a continuous offer, the same buyer can arrange another purchase after completing the previous one; on a single-unit listing, completing sells it. The proposal is accepted by whoever creates it and keeps proposer_id as the original author, even if the counterpart reschedules it. The price can be 0."
+        "description": "At most one open deal (proposed or agreed) per conversation (409 deal.exists). After a cancellation or a no-show, the parties can propose another one in the same chat, up to 3 unfulfilled per conversation (409 deal.attempts_exhausted). On a continuous offer, the same buyer can arrange another purchase after completing the previous one; on a single-unit listing, completing sells it. The proposal is accepted by whoever creates it and keeps proposer_id as the original author, even if the counterpart reschedules it. The price can be 0. A block in either direction answers 403 contact.closed."
       },
       "put": {
         "summary": "Reschedule the meeting and ask the counterpart to accept again",
@@ -4007,7 +4152,7 @@
             }
           }
         },
-        "description": "Only participants can change a proposed or agreed meeting before any delivery confirmation. Keeps the deal and its original author, increases revision, accepts the revision only on behalf of the editor and requires the counterpart's acceptance. Releases its own reservation until both accept again. Rejects completed, cancelled or no_show deals, deals with a confirmed delivery, past dates, another campus and listings reserved by another deal."
+        "description": "Only participants can change a proposed or agreed meeting before any delivery confirmation. Keeps the deal and its original author, increases revision, accepts the revision only on behalf of the editor and requires the counterpart's acceptance. Releases its own reservation until both accept again. Rejects completed, cancelled or no_show deals, deals with a confirmed delivery, past dates, another campus and listings reserved by another deal. A block in either direction answers 403 contact.closed."
       }
     },
     "/conversations/{id}/deal/accept": {
@@ -5088,6 +5233,189 @@
           }
         },
         "description": "Only the signed-in student's tickets, in stable descending order (created_at,id). Reading does not use the write budget."
+      }
+    },
+    "/students/{id}/block": {
+      "post": {
+        "summary": "Block a student",
+        "operationId": "block_student",
+        "tags": ["Safety"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "description": "Idempotent. Closes new contact in both directions: opening a conversation, sending a message, and proposing, rescheduling or accepting a deal answer 403 contact.closed, without saying who blocked whom. Each person's listings also leave the other's catalog. History stays readable, and an open deal can still be cancelled, confirmed or reported as a no-show, so no reservation stays stuck. Your own account answers 400 block.self."
+      },
+      "delete": {
+        "summary": "Unblock a student",
+        "operationId": "unblock_student",
+        "tags": ["Safety"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "description": "Idempotent. Lifts only the block the signed-in student made; contact stays closed while the other person's block exists."
+      }
+    },
+    "/me/blocks": {
+      "get": {
+        "summary": "List the students you blocked",
+        "operationId": "get_my_blocks",
+        "tags": ["Safety"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudentBlock"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Total-Count": {
+                "description": "Total own blocks before pagination.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "Cache-Control": {
+                "description": "no-store",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "description": "Only the blocks the signed-in student made, newest first. Blocks made against them are never listed."
+      }
+    },
+    "/students/{id}/reports": {
+      "post": {
+        "summary": "Report a student's conduct for review",
+        "operationId": "report_student",
+        "tags": ["Safety"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentReportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentReportReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "description": "Session required. Your own account answers 403 report.self. Without a conversation the student must have an active account; with one, it must be shared with them, and a message must be theirs (404 otherwise). Each student keeps at most one open or reviewing report per person (409 student_report.already_open); after it closes they can report again. The reported student is not told, and nothing is sanctioned automatically. Shares its budget with listing reports: 5 requests/hour by default."
       }
     }
   }

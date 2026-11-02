@@ -1,0 +1,23 @@
+meta {
+  name: Block student
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/students/{{sellerId}}/block
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Cierra el contacto nuevo en ambos sentidos: mensajes, conversaciones y nuevos acuerdos responden 403 `contact.closed`, sin decir quién bloqueó. El historial sigue visible y un acuerdo abierto todavía se puede cerrar. Repetirlo no cambia nada.
+}

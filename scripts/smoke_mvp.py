@@ -146,6 +146,43 @@ def transactions_check():
     assert profile['sales_count'] == 2 and profile['no_show_declarations'] == 0
 
 
+def safety_check():
+    """v0.9: a block closes new contact both ways and keeps the history; a report reaches the team without sanctioning."""
+    seller, buyer = account('web'), account()
+    item = {'title': 'Bloqueo v0.9 '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética', 'price': 15,
+            'campus': 'Monterrico', 'category': 'Otros', 'condition': 'Usado', 'imageId': seller.upload()}
+    lid = seller.call('/listings', item)['id']
+    cid = buyer.call('/listings/'+lid+'/contact', {})['id']
+    path = '/conversations/'+cid
+    sent = buyer.call(path+'/messages', {'content': 'Mensaje sintético'})['messages'][-1]['id']
+    target = '/students/'+buyer.me['id']
+    assert seller.call(target)['blocked_by_me'] is False
+
+    seller.call(target+'/block', {})
+    seller.call(target+'/block', {})
+    assert seller.call('/students/'+seller.me['id']+'/block', {}, status=400)['code'] == 'block.self'
+    for person in (buyer, seller):
+        assert person.call(path+'/messages', {'content': 'No debe llegar'}, status=403)['code'] == 'contact.closed'
+    assert buyer.call('/listings/'+lid+'/contact', {}, status=403)['code'] == 'contact.closed'
+    assert not any(l['id'] == lid for l in buyer.call('/listings?seller_id='+seller.me['id']))
+    mine, theirs = seller.call(path), buyer.call(path)
+    assert mine['contact_closed'] is True and mine['blocked_by_me'] is True and len(mine['messages']) == 1
+    assert theirs['contact_closed'] is True and theirs['blocked_by_me'] is False and len(theirs['messages']) == 1
+    assert [row['student_id'] for row in seller.call('/me/blocks')] == [buyer.me['id']]
+    assert next(c for c in seller.call('/conversations') if c['id'] == cid)['blocked_by_me'] is True
+
+    report = {'reason': 'harassment', 'detail': 'Reporte sintético', 'conversationId': cid, 'messageId': sent}
+    receipt = seller.call(target+'/reports', report)
+    assert receipt['status'] == 'open' and receipt['message_id'] == sent and 'reporter_id' not in receipt
+    assert seller.call(target+'/reports', report, status=409)['code'] == 'student_report.already_open'
+    assert seller.call('/students/'+seller.me['id']+'/reports', {'reason': 'other'}, status=403)['code'] == 'report.self'
+
+    seller.call(target+'/block', method='DELETE')
+    seller.call(target+'/block', method='DELETE')
+    assert seller.call('/me/blocks') == []
+    assert buyer.call(path+'/messages', {'content': 'Otra vez en contacto'})['contact_closed'] is False
+
+
 def main():
     assert Client().call('/openapi.json')['info']['version'] == CONTRACT_VERSION
     code_login_check()
@@ -244,7 +281,8 @@ def main():
     photos_status_history_check()
     transactions_check()
     public_support_check()
-    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts and continuous offers.')
+    safety_check()
+    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts, continuous offers, blocks and reports about people.')
 
 
 if __name__ == '__main__':
