@@ -15,9 +15,13 @@ class Client:
   if headers:h.update(headers)
   data=json.dumps(body).encode() if body is not None else None
   req=urllib.request.Request(API+'/api'+path,data=data,headers=h,method=method or ('POST' if body is not None else 'GET'))
+  wait=None
   try:
    r=self.opener.open(req);code=r.status;data=r.read()
-  except urllib.error.HTTPError as e:code=e.code;data=e.read()
+  except urllib.error.HTTPError as e:code=e.code;data=e.read();wait=e.headers.get('Retry-After')
+  # The account budget is per address and minute: a long run waits it out, as any client would.
+  if code==429 and status!=429 and b'auth.too_many_attempts' in data:
+   time.sleep(int(wait or 60));return self.call(path,body,status,method,headers)
   assert code==status,(path,code,status,data[:300])
   try:
    result=json.loads(data) if data else None
