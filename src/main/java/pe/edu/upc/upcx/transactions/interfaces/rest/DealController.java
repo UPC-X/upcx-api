@@ -37,14 +37,14 @@ public class DealController {
     }
 
     @PostMapping("/deal") Object propose(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody DealResource resource) {
-        var student = iam.currentStudentId(req); deals.propose(student, id, resource.toTerms()); return communication.detail(student, id);
+        var student = iam.currentStudentWithTerms(req); deals.propose(student, id, resource.toTerms()); return communication.detail(student, id);
     }
     @PutMapping("/deal") Object revise(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody DealResource resource) {
-        var student = iam.currentStudentId(req); deals.revise(student, id, resource.dealId(), resource.toTerms()); return communication.detail(student, id);
+        var student = iam.currentStudentWithTerms(req); deals.revise(student, id, resource.dealId(), resource.toTerms()); return communication.detail(student, id);
     }
     @PostMapping("/deal/accept") Object accept(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody(required=false) DealAcceptanceResource resource) {
         var step = Objects.requireNonNullElse(resource, DealAcceptanceResource.NONE);
-        var student = iam.currentStudentId(req); deals.accept(student, id, step.dealId(), step.revision()); return communication.detail(student, id);
+        var student = iam.currentStudentWithTerms(req); deals.accept(student, id, step.dealId(), step.revision()); return communication.detail(student, id);
     }
     @PostMapping("/deal/confirm") Object confirm(HttpServletRequest req, @PathVariable UUID id, @RequestBody(required=false) DealStepResource resource) {
         var step = Objects.requireNonNullElse(resource, DealStepResource.NONE);
@@ -59,6 +59,6 @@ public class DealController {
         var student = iam.currentStudentId(req); deals.reportNoShow(student, id, step.dealId()); return communication.detail(student, id);
     }
     @PostMapping("/reviews") Object review(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody ReviewResource resource) {
-        var student = iam.currentStudentId(req); reviews.review(student, id, resource.dealId(), resource.rating(), resource.comment()); return communication.detail(student, id);
+        var student = iam.currentStudentWithTerms(req); reviews.review(student, id, resource.dealId(), resource.rating(), resource.comment()); return communication.detail(student, id);
     }
 }

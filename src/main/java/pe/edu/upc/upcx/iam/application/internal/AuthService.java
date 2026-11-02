@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import pe.edu.upc.upcx.iam.domain.model.aggregates.Student;
 import pe.edu.upc.upcx.iam.domain.model.entities.Challenge;
 import pe.edu.upc.upcx.iam.domain.model.valueobjects.ChallengePurpose;
+import pe.edu.upc.upcx.iam.domain.model.valueobjects.CurrentTerms;
 import pe.edu.upc.upcx.iam.domain.model.valueobjects.InstitutionalEmail;
 import pe.edu.upc.upcx.iam.domain.model.valueobjects.Password;
 import pe.edu.upc.upcx.iam.domain.model.valueobjects.PendingSignup;
@@ -19,6 +20,7 @@ import pe.edu.upc.upcx.iam.infrastructure.mail.OtpMailer;
 import pe.edu.upc.upcx.iam.infrastructure.persistence.jdbc.ChallengeRepository;
 import pe.edu.upc.upcx.iam.infrastructure.persistence.jdbc.SessionRepository;
 import pe.edu.upc.upcx.iam.infrastructure.persistence.jdbc.StudentRepository;
+import pe.edu.upc.upcx.iam.infrastructure.persistence.jdbc.TermsAcceptanceRepository;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 
 /** Sign-up, emailed codes, passwords and sessions. Every account operation locks the student before its challenges. */
@@ -28,16 +30,20 @@ public class AuthService {
     private final ChallengeRepository challenges;
     private final SessionRepository sessions;
     private final OtpMailer mail;
+    private final TermsAcceptanceRepository terms;
     private final SecureRandom random = new SecureRandom();
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
     private final String dummyHash = passwords.encode("invalid-account-timing-pad");
 
-    public AuthService(StudentRepository students, ChallengeRepository challenges, SessionRepository sessions, OtpMailer mail) {
-        this.students = students; this.challenges = challenges; this.sessions = sessions; this.mail = mail;
+    public AuthService(StudentRepository students, ChallengeRepository challenges, SessionRepository sessions, OtpMailer mail, TermsAcceptanceRepository terms) {
+        this.students = students; this.challenges = challenges; this.sessions = sessions; this.mail = mail; this.terms = terms;
     }
 
     @Transactional
-    public UUID register(String address, String name, String password) {
+    public UUID register(String address, String name, String password) { return register(address, name, password, null); }
+
+    @Transactional
+    public UUID register(String address, String name, String password, String termsVersion) {
         var secret = new Password(password);
         var email = InstitutionalEmail.of(address);
         // Lock also covers concurrent first registration for the same email.
@@ -45,7 +51,7 @@ public class AuthService {
         var existing = students.findByEmailForUpdate(email.value());
         if (existing.isPresent() && existing.get().verified()) throw DomainException.conflict("auth.account_exists");
         // Nobody owns an unverified account yet, so the mailbox owner can always register it again.
-        var pending = new PendingSignup(name.strip(), passwords.encode(secret.value()));
+        var pending = new PendingSignup(name.strip(), passwords.encode(secret.value()), termsVersion);
         if (existing.isPresent()) {
             throttle(existing.get().id());
             return send(existing.get().id(), email, ChallengePurpose.VERIFY, pending);
@@ -132,7 +138,11 @@ public class AuthService {
     // First proof of the mailbox: decide what survives from the sign-up, then void every code requested before it.
     void claim(Challenge challenge) {
         switch (challenge.claim()) {
-            case APPLY_SIGNUP -> students.verifyWithSignup(challenge.studentId(), challenge.pending());
+            case APPLY_SIGNUP -> {
+                students.verifyWithSignup(challenge.studentId(), challenge.pending());
+                // An outdated client showed other terms, so its owner still has to accept the current ones.
+                if (CurrentTerms.is(challenge.pending().pendingTermsVersion())) terms.accept(challenge.studentId(), CurrentTerms.VERSION);
+            }
             case KEEP_NEW_PASSWORD -> students.verifyKeepingPassword(challenge.studentId());
             case DISCARD_SIGNUP -> students.verifyWithoutPassword(challenge.studentId());
         }

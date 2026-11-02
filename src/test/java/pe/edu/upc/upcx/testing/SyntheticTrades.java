@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.upc.upcx.communication.application.internal.ConversationCommandService;
 import pe.edu.upc.upcx.communication.application.internal.ConversationQueryService;
+import pe.edu.upc.upcx.iam.domain.model.valueobjects.CurrentTerms;
 import pe.edu.upc.upcx.marketplace.application.internal.ListingCommandService;
 import pe.edu.upc.upcx.marketplace.domain.model.commands.SaveListingCommand;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealTerms;
@@ -34,8 +35,14 @@ public class SyntheticTrades {
         var id = UUID.randomUUID();
         db.sql("INSERT INTO students(id,email,name,verified) VALUES (?,?,?,true)")
             .params(id, "synthetic-trade-" + id + "@upc.edu.pe", "Estudiante sintético").update();
+        acceptTerms(db, id);
         students.add(id);
         return id;
+    }
+
+    /** Most scenarios are about what comes after accepting the terms. */
+    public static void acceptTerms(JdbcClient db, UUID student) {
+        db.sql("INSERT INTO terms_acceptances(student_id,version) VALUES (?,?)").params(student, CurrentTerms.VERSION).update();
     }
 
     /** A listing at the Monterrico campus; a continuous one is a tutoring offer. */

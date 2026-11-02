@@ -32,6 +32,7 @@ import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
 import pe.edu.upc.upcx.shared.infrastructure.persistence.jdbc.JdbcRows;
 import pe.edu.upc.upcx.shared.interfaces.rest.ApiErrors;
+import pe.edu.upc.upcx.testing.SyntheticTrades;
 import pe.edu.upc.upcx.transactions.application.internal.DealCommandService;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealTerms;
 import pe.edu.upc.upcx.transactions.interfaces.rest.DealController;
@@ -212,6 +213,7 @@ class DealRevisionIntegrationTests {
         var id = UUID.randomUUID();
         db.sql("INSERT INTO students(id,email,name,password_hash,verified) VALUES (?,?,?,'unused',true)")
             .params(id,"synthetic-deal-"+id+"@upc.edu.pe","Estudiante sintético").update();
+        SyntheticTrades.acceptTerms(db, id);
         return id;
     }
     private String session(UUID participant) {
