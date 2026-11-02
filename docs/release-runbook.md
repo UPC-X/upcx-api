@@ -1,13 +1,13 @@
 # Entrega verificable y operación de UPC-X
 
-Contrato objetivo 0.8.0. La configuración y el estado de las dependencias cloud se mantienen en [staging-bootstrap.md](staging-bootstrap.md). Este runbook conserva el procedimiento de entrega, distribución y recuperación; no acredita una aceptación humana ni una promoción de producción.
+Contrato objetivo 0.9.0. La configuración y el estado de las dependencias cloud se mantienen en [staging-bootstrap.md](staging-bootstrap.md). Este runbook conserva el procedimiento de entrega, distribución y recuperación; no acredita una aceptación humana ni una promoción de producción.
 
 ## Entornos y datos
 
 | Entorno | API / web | Persistencia / correo | Uso |
 |---|---|---|---|
 | CI | Runner aislado, `localhost:8080` / `127.0.0.1:4200` | PostgreSQL 17 y Mailpit descartables; medios locales | Pruebas sintéticas, sin secretos cloud |
-| Staging | Una URL HTTPS gratuita asignada a `upcx-staging`; web en `/`, API en `/api` | Base y rol Neon separados, bucket privado `upcx-media-staging`, Resend | Validación del candidato, Android QA e entrevistas consentidas |
+| Staging | Una URL HTTPS gratuita asignada a `upcx-staging`; web en `/`, API en `/api` | Base y rol Neon separados, bucket privado `upcx-media-staging`; el correo queda en el log | Validación del candidato, Android QA e entrevistas consentidas |
 | Producción | `https://api.upcx.tech` / `https://app.upcx.tech` | Neon y R2 de producción; Resend | Solo candidato probado y promovido |
 
 El hostname staging aún no se ha asignado; no se deduce del nombre del servicio. Staging usa un solo contenedor Free con web compilada y API, sin dominios personalizados ni sitio estático extra; ambas comparten el arranque en frío. `deploy/render.staging.yaml` crea recursos nuevos solo si se importa expresamente; el archivo de producción es una referencia para adoptar servicios existentes, no una segunda pila. Usar bases y claves limitadas por entorno; no copiar cuentas, conversaciones o comprobantes reales a staging. Conservar R2 privado y la API como único acceso a comprobantes.

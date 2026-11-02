@@ -28,7 +28,6 @@ public interface OtpMailer {
         var es = spanish(locale);
         var title = switch (purpose) {
             case "verify" -> es ? "Verifica tu correo" : "Verify your email";
-            case "login" -> es ? "Tu código de acceso" : "Your access code";
             case "delete" -> es ? "Confirma la eliminación de tu cuenta" : "Confirm deleting your account";
             default -> es ? "Recupera tu acceso" : "Recover your access";
         };

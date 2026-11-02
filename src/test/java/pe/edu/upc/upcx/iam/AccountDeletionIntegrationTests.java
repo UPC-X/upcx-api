@@ -39,6 +39,7 @@ import org.springframework.web.context.WebApplicationContext;
 import pe.edu.upc.upcx.communication.application.internal.ConversationCommandService;
 import pe.edu.upc.upcx.communication.application.internal.ConversationQueryService;
 import pe.edu.upc.upcx.iam.application.internal.AuthService;
+import pe.edu.upc.upcx.iam.domain.model.valueobjects.ChallengePurpose;
 import pe.edu.upc.upcx.iam.infrastructure.mail.OtpMailer;
 import pe.edu.upc.upcx.iam.interfaces.rest.SessionCredentials;
 import pe.edu.upc.upcx.marketplace.application.internal.ListingCommandService;
@@ -224,11 +225,10 @@ class AccountDeletionIntegrationTests {
 
     @Test
     void onlyADeletionCodeOfTheSameAccountCloses() throws Exception {
-        var loginChallenge = auth.requestLoginCode(leavingEmail);
-        var loginCode = ArgumentCaptor.forClass(String.class);
-        verify(mail).send(eq(loginChallenge), eq(leavingEmail), eq("login"), loginCode.capture());
-        confirm(leavingToken, loginChallenge, loginCode.getValue()).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("auth.code_invalid"));
-        assertThat(auth.loginWithCode(loginChallenge, loginCode.getValue())).isNotBlank();
+        var recovery = auth.request(leavingEmail, ChallengePurpose.RESET);
+        var recoveryCode = ArgumentCaptor.forClass(String.class);
+        verify(mail).send(eq(recovery), eq(leavingEmail), eq("reset"), recoveryCode.capture());
+        confirm(leavingToken, recovery, recoveryCode.getValue()).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("auth.code_invalid"));
 
         var theirs = requestCode(buyerToken);
         var theirCode = codeSentTo(email(buyer));

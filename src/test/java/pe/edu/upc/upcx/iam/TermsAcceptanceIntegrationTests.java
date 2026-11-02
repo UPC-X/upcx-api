@@ -195,8 +195,9 @@ class TermsAcceptanceIntegrationTests {
         var student = idOf(email);
         db.sql("UPDATE challenges SET created_at=now() - interval '2 minutes' WHERE student_id=?").param(student).update();
 
-        var login = auth.requestLoginCode(email);
-        var token = auth.loginWithCode(login, codeSentTo(email, "login"));
+        var recovery = auth.request(email, ChallengePurpose.RESET);
+        auth.verify(recovery, codeSentTo(email, "reset"), ChallengePurpose.RESET, PASSWORD + "-owner");
+        var token = auth.login(email, PASSWORD + "-owner");
 
         assertThat(acceptances(student)).isZero();
         me(token).andExpect(jsonPath("$.terms_accepted").value(false));

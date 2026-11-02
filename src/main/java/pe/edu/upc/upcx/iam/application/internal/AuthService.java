@@ -26,6 +26,9 @@ import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 /** Sign-up, emailed codes, passwords and sessions. Every account operation locks the student before its challenges. */
 @Service
 public class AuthService {
+    /** Every email is a decision: an account needs one code to prove its mailbox, and a few more only if something goes wrong. */
+    static final int CODES_PER_DAY = 5;
+
     private final StudentRepository students;
     private final ChallengeRepository challenges;
     private final SessionRepository sessions;
@@ -80,21 +83,6 @@ public class AuthService {
     }
 
     @Transactional
-    public UUID requestLoginCode(String address) {
-        var email = InstitutionalEmail.of(address);
-        // Same lock as registration: concurrent first requests for one email must not both insert the account.
-        students.lockEmail(email.value());
-        var student = students.findByEmailForUpdate(email.value());
-        if (student.isEmpty()) {
-            var id = UUID.randomUUID();
-            students.insertUnverified(id, email.value(), email.provisionalName());
-            return send(id, email, ChallengePurpose.LOGIN, null);
-        }
-        throttle(student.get().id());
-        return send(student.get().id(), email, ChallengePurpose.LOGIN, null);
-    }
-
-    @Transactional
     public UUID requestDeletionCode(UUID id) {
         var student = students.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "auth.session_required"));
         throttle(id);
@@ -103,6 +91,7 @@ public class AuthService {
 
     void throttle(UUID student) {
         if (challenges.countLastMinute(student) > 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "auth.code_wait");
+        if (challenges.countLastDay(student) >= CODES_PER_DAY) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "auth.code_daily_limit");
     }
 
     UUID send(UUID student, InstitutionalEmail email, ChallengePurpose purpose, PendingSignup pending) {
@@ -151,24 +140,28 @@ public class AuthService {
 
     public boolean hasPassword(UUID student) { return students.hasPassword(student); }
 
-    // Possessing the emailed code proves ownership; verification and the session commit together.
-    @Transactional(noRollbackFor = {DomainException.class, ResponseStatusException.class})
-    public String loginWithCode(UUID id, String code) {
-        return createSession(verify(id, code, ChallengePurpose.LOGIN, null));
-    }
-
     @Transactional
-    public String login(String address, String password) {
+    public String login(String address, String password) { return login(address, password, false); }
+
+    /** A renewable session stays open while it keeps being used, so returning to the app never costs an email. */
+    @Transactional
+    public String login(String address, String password, boolean renewable) {
         // Serialize password validation and session creation with password resets.
         var student = students.findByEmailForUpdate(InstitutionalEmail.of(address).value());
         var matches = passwords.matches(password, student.map(Student::passwordHash).orElse(dummyHash));
         if (!matches || student.isEmpty() || !student.get().verified()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "auth.credentials_invalid");
-        return createSession(student.get().id());
+        return renewable ? createRenewableSession(student.get().id()) : createSession(student.get().id());
     }
 
     public String createSession(UUID studentId) {
         var token = SessionToken.generate(random);
         sessions.insert(token.digest(), studentId);
+        return token.value();
+    }
+
+    public String createRenewableSession(UUID studentId) {
+        var token = SessionToken.generate(random);
+        sessions.insertRenewable(token.digest(), studentId);
         return token.value();
     }
 

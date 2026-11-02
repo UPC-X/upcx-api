@@ -40,6 +40,11 @@ public class ChallengeRepository {
             .param(studentId).query(Integer.class).single();
     }
 
+    public int countLastDay(UUID studentId) {
+        return db.sql("SELECT count(*) FROM challenges WHERE student_id = ? AND created_at > now() - interval '1 day'")
+            .param(studentId).query(Integer.class).single();
+    }
+
     public void insert(Challenge c) {
         db.sql("INSERT INTO challenges(id,student_id,purpose,secret_hash,expires_at,pending_name,pending_password_hash,pending_terms_version) VALUES (?,?,?,?,?,?,?,?)")
             .params(c.id(), c.studentId(), c.purpose().value(), c.secretHash(), OffsetDateTime.ofInstant(c.expiresAt(), ZoneOffset.UTC),

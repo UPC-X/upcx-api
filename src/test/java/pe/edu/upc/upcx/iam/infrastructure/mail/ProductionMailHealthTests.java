@@ -31,6 +31,12 @@ class ProductionMailHealthTests {
     }
 
     @Test
+    void onlyTheStagingImageKeepsItsMailInTheLog() {
+        context(mock(JavaMailSenderImpl.class)).withPropertyValues("spring.profiles.active=production", "STAGING_MAIL_PROVIDER=log")
+            .run(app -> assertThat(app.getEnvironment().getProperty("upcx.mail-provider")).isEqualTo("log"));
+    }
+
+    @Test
     void defaultConfigurationKeepsTheSmtpHealthCheck() throws MessagingException {
         assertSmtpHealthCheck("");
     }

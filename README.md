@@ -19,7 +19,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI 0.9.0](docs/openapi.json) incluye 59 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
+[OpenAPI 0.9.0](docs/openapi.json) incluye 57 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
@@ -96,6 +96,8 @@ Configurar secretos de Render:
 | `MODERATION_EMAIL` | Buzón del responsable que recibe el aviso de cada reporte |
 
 `production` exige base de datos, cookies seguras, R2 y Resend, y conserva archivos fuera del disco efímero. Local: `MEDIA_STORAGE=local` y `MAIL_PROVIDER=smtp` para volumen de fotos y Mailpit.
+
+Staging no envía correos: `deploy/Dockerfile.staging` define `STAGING_MAIL_PROVIDER=log` y cada mensaje queda en su log con el texto `Correo de staging, no enviado`, así que las pruebas no gastan el cupo de producción ni llegan a un buzón real. El código se lee en Render → `upcx-staging` → Logs. Para comprobar la entrega real, definir `STAGING_MAIL_PROVIDER=resend` en el panel mientras dure la prueba y quitarla al terminar. Con un origen que no contenga `staging`, el modo `log` impide arrancar.
 
 Si Resend rechaza un envío o no responde, el código pasa a Brevo y después a Mailjet. Cada respaldo entra solo si tiene su clave y usa el mismo `MAIL_FROM`, por lo que su dominio debe quedar verificado en ese proveedor antes de configurarla. Al arrancar, el log nombra los proveedores activos. Cuando ninguno acepta el correo la API responde 503 con `mail.daily_quota` (el cupo diario de Resend vuelve a medianoche UTC, 19:00 en Perú), `mail.monthly_quota` o `mail.unavailable`.
 
@@ -198,6 +200,9 @@ V14 solo añade tablas. La cola de moderación con responsable y tiempos de resp
 - Eliminar retira los avisos en oferta, borra sus fotos del almacenamiento, sesiones, códigos, favoritos, notificaciones y bloqueos, y vacía el perfil. La fila queda como «Cuenta eliminada» con un correo aleatorio, de modo que la dirección puede registrarse otra vez.
 - Se conservan, porque también son el registro de la otra persona: conversaciones y mensajes, acuerdos cerrados, avisos vendidos, comprobantes, reseñas, reportes y tickets. **Su plazo de conservación no está decidido** y requiere aprobación del responsable con asesoría legal (Ley 29733) antes de publicar la política. V15 solo añade una columna y amplía un `CHECK`.
 - `POST /api/me/terms` registra qué versión de los términos aceptó cada estudiante y cuándo; `GET /api/auth/me` indica `terms_version` y `terms_accepted`. El registro puede traer `termsVersion`, que cuenta al comprobar el correo. Hasta aceptar, publicar, editar, contactar, escribir, acordar y reseñar responden `403 terms.acceptance_required`; leer, cerrar lo que ya está abierto, bloquear, reportar, pedir ayuda y eliminar la cuenta no esperan. La versión vigente está en `CurrentTerms` y los clientes la muestran junto al texto: cambiar el texto exige subirla en los tres repositorios. V16 solo añade una tabla y una columna. **El texto legal definitivo sigue pendiente de aprobación.**
+- Entrar no gasta correo. `POST /api/auth/code` y `POST /api/auth/code/verify` desaparecen y la app entra con correo y contraseña, como la web. Un estudiante recibe un código para verificar su correo, y otro solo si recupera el acceso o elimina su cuenta. Quien se registró por código crea su contraseña desde recuperación.
+- La sesión de la app dura 30 días desde su último uso y la de la web sigue en 12 horas. Recuperar la contraseña las cierra todas, también la de un teléfono perdido. V17 solo añade `sessions.renewable`; la restricción de `challenges` sigue admitiendo `login` para poder volver a la versión anterior.
+- Cada cuenta recibe un código por minuto y cinco al día (`auth.code_daily_limit`). En producción, cada conexión puede hacer 30 solicitudes por hora entre registro, reenvío y recuperación (`auth.too_many_codes`).
 
 Los workflows `integration.yml`, `deploy.yml` y `distribute-android.yml` implementan comprobación de los tres repositorios, promoción por commit exacto y distribución QA. Configuración, requisitos y recuperación: [runbook de entrega](docs/release-runbook.md). Los Blueprints en `deploy/` son propuestas para entornos separados: su existencia no acredita recursos desplegados.
 
