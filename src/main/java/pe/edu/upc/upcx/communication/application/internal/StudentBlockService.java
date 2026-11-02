@@ -30,7 +30,7 @@ public class StudentBlockService {
     public BlockPage blockedBy(UUID blocker, Pagination page) { return blocks.page(blocker, page); }
 
     public void requireContactOpen(UUID one, UUID other) {
-        if (blocks.existsBetween(one, other)) throw DomainException.forbidden("contact.closed");
+        if (blocks.contactClosedBetween(one, other)) throw DomainException.forbidden("contact.closed");
     }
 
     public boolean hasBlocked(UUID blocker, UUID blocked) { return blocks.has(blocker, blocked); }

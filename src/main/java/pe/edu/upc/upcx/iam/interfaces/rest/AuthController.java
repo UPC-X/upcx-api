@@ -5,7 +5,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -59,7 +58,5 @@ public class AuthController {
     @PostMapping("/logout") Map<?,?> logout(HttpServletRequest req, HttpServletResponse res) {
         auth.logout(SessionCredentials.token(req)); res.addHeader("Set-Cookie", cookie("", 0)); return messages.body("auth.signed_out");
     }
-    String cookie(String token, long age) {
-        return ResponseCookie.from(SessionCredentials.COOKIE, token).httpOnly(true).secure(secure).sameSite("Lax").path("/api").maxAge(age).build().toString();
-    }
+    String cookie(String token, long age) { return SessionCredentials.cookie(token, age, secure); }
 }

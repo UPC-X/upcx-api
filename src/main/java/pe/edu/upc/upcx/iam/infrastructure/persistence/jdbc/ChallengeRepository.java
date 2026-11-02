@@ -59,6 +59,10 @@ public class ChallengeRepository {
         db.sql("UPDATE challenges SET used = true WHERE student_id = ? AND NOT used").param(studentId).update();
     }
 
+    public void deleteAllFor(UUID studentId) {
+        db.sql("DELETE FROM challenges WHERE student_id = ?").param(studentId).update();
+    }
+
     /** Codes that expired more than {@code retention} ago, used or not. */
     public int deleteExpiredLongerThan(Duration retention) {
         return db.sql("DELETE FROM challenges WHERE expires_at < ?").param(OffsetDateTime.now(ZoneOffset.UTC).minus(retention)).update();

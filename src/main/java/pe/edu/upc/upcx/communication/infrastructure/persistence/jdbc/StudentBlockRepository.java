@@ -27,9 +27,15 @@ public class StudentBlockRepository {
             .params(blocker, blocked).query(Boolean.class).single();
     }
 
-    public boolean existsBetween(UUID one, UUID other) {
-        return db.sql("SELECT EXISTS (SELECT 1 FROM student_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?))")
-            .params(one, other, other, one).query(Boolean.class).single();
+    /** A block in either direction, or an account that no longer exists on the other side, ends new contact. */
+    public boolean contactClosedBetween(UUID one, UUID other) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM student_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?))"
+            + " OR EXISTS (SELECT 1 FROM students WHERE id IN (?,?) AND deleted_at IS NOT NULL)")
+            .params(one, other, other, one, one, other).query(Boolean.class).single();
+    }
+
+    public void removeAllOf(UUID student) {
+        db.sql("DELETE FROM student_blocks WHERE blocker_id=? OR blocked_id=?").params(student, student).update();
     }
 
     public BlockPage page(UUID blocker, Pagination page) {

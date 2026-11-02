@@ -46,7 +46,7 @@ public class ConversationQueryService {
         var header = requireParticipant(student, id);
         var detail = new HashMap<>(header);
         var other = (UUID) (student.equals(header.get("buyer_id")) ? header.get("seller_id") : header.get("buyer_id"));
-        detail.put("contact_closed", blocks.existsBetween(student, other));
+        detail.put("contact_closed", blocks.contactClosedBetween(student, other));
         detail.put("blocked_by_me", blocks.has(student, other));
         detail.put("messages", includeMessages ? conversations.recentMessages(id) : List.of());
         var history = deals.deals(id);

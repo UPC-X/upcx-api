@@ -19,7 +19,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI 0.9.0](docs/openapi.json) incluye 56 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
+[OpenAPI 0.9.0](docs/openapi.json) incluye 58 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
@@ -193,6 +193,10 @@ SELECT id,reporter_id,reported_id,conversation_id,message_id,reason,detail,statu
 ```
 
 V14 solo añade tablas. La cola de moderación con responsable y tiempos de respuesta sigue pendiente.
+
+- `POST /api/me/deletion/code` y `POST /api/me/deletion` eliminan la cuenta con un código enviado al correo. Un acuerdo abierto la impide con `409 account.open_deals`, antes de gastar un código. Quien ya no tiene acceso a su correo lo pide desde la recepción pública de soporte.
+- Eliminar retira los avisos en oferta, borra sus fotos del almacenamiento, sesiones, códigos, favoritos, notificaciones y bloqueos, y vacía el perfil. La fila queda como «Cuenta eliminada» con un correo aleatorio, de modo que la dirección puede registrarse otra vez.
+- Se conservan, porque también son el registro de la otra persona: conversaciones y mensajes, acuerdos cerrados, avisos vendidos, comprobantes, reseñas, reportes y tickets. **Su plazo de conservación no está decidido** y requiere aprobación del responsable con asesoría legal (Ley 29733) antes de publicar la política. V15 solo añade una columna y amplía un `CHECK`.
 
 Los workflows `integration.yml`, `deploy.yml` y `distribute-android.yml` implementan comprobación de los tres repositorios, promoción por commit exacto y distribución QA. Configuración, requisitos y recuperación: [runbook de entrega](docs/release-runbook.md). Los Blueprints en `deploy/` son propuestas para entornos separados: su existencia no acredita recursos desplegados.
 

@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -293,6 +294,25 @@ class OtpMailerTests {
         } finally {
             LocaleContextHolder.resetLocaleContext();
         }
+    }
+
+    @Test
+    void theDeletionCodeSaysWhatItIsForInEachLanguage() {
+        var sender = mock(JavaMailSender.class);
+        LocaleContextHolder.setLocale(Locale.forLanguageTag("es-419"));
+        try {
+            new SmtpOtpMailer(sender, SENDER).send(UUID.randomUUID(), RECIPIENT, "delete", "111111");
+            LocaleContextHolder.setLocale(Locale.US);
+            new SmtpOtpMailer(sender, SENDER).send(UUID.randomUUID(), RECIPIENT, "delete", "222222");
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+        var sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(sender, times(2)).send(sent.capture());
+        assertThat(sent.getAllValues().get(0).getSubject()).isEqualTo("UPC-X · Confirma la eliminación de tu cuenta");
+        assertThat(sent.getAllValues().get(0).getText()).contains("111111", "10 minutos", "no se puede deshacer", "ignora este correo");
+        assertThat(sent.getAllValues().get(1).getSubject()).isEqualTo("UPC-X · Confirm deleting your account");
+        assertThat(sent.getAllValues().get(1).getText()).contains("222222", "10 minutes", "cannot be undone", "ignore this email");
     }
 
     private static ApplicationContextRunner context() {

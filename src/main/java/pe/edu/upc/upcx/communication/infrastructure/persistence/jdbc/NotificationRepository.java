@@ -55,6 +55,10 @@ public class NotificationRepository {
         return db.sql("DELETE FROM notifications WHERE read_at < ?").param(OffsetDateTime.now(ZoneOffset.UTC).minus(retention)).update();
     }
 
+    public void deleteAllFor(UUID recipient) {
+        db.sql("DELETE FROM notifications WHERE recipient_id=?").param(recipient).update();
+    }
+
     public Map<String,Object> summary(UUID recipient) {
         return JdbcRows.single(db, "WITH unread AS (SELECT c.id,count(m.id) AS total FROM conversations c"
             + " JOIN listings l ON l.id=c.listing_id JOIN messages m ON m.conversation_id=c.id AND m.sender_id<>?"

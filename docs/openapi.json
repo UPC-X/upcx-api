@@ -1096,7 +1096,7 @@
           },
           "contact_closed": {
             "type": "boolean",
-            "description": "True when a block in either direction closes new contact in this conversation. It does not say who blocked whom."
+            "description": "True when a block in either direction, or a deleted account, closes new contact in this conversation. It does not say who blocked whom."
           },
           "blocked_by_me": {
             "type": "boolean",
@@ -1683,7 +1683,7 @@
           },
           "contact_closed": {
             "type": "boolean",
-            "description": "True when a block in either direction closes new contact in this conversation. The history stays readable and an open deal can still be closed. It does not say who blocked whom."
+            "description": "True when a block in either direction, or a deleted account, closes new contact in this conversation. The history stays readable and an open deal can still be closed. It does not say who blocked whom."
           },
           "blocked_by_me": {
             "type": "boolean",
@@ -5360,6 +5360,93 @@
           }
         },
         "description": "Only the blocks the signed-in student made, newest first. Blocks made against them are never listed."
+      }
+    },
+    "/me/deletion/code": {
+      "post": {
+        "summary": "Request the code that confirms deleting your account",
+        "operationId": "request_account_deletion_code",
+        "tags": ["Profile"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "description": "Emails a code to the signed-in student's address, valid for ten minutes and five attempts. An open deal answers 409 account.open_deals before anything is sent. A code requested less than a minute after the previous one answers 429 auth.code_wait."
+      }
+    },
+    "/me/deletion": {
+      "post": {
+        "summary": "Delete your account with the emailed code",
+        "operationId": "delete_account",
+        "tags": ["Profile"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Verify"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "description": "Cannot be undone. Takes a code the signed-in student requested for this purpose; any other code answers 400. An open deal answers 409 account.open_deals. Withdraws the listings still on offer, removes their photos, favorites, notifications, blocks, sessions and pending codes, and clears the profile. The account stays as a name-only placeholder, so conversations, closed deals, sold listings, receipts, reviews, reports and support requests stay whole for the other person. The public profile answers 404, every open session stops working, the web cookie is cleared and the address can register again."
       }
     },
     "/students/{id}/reports": {

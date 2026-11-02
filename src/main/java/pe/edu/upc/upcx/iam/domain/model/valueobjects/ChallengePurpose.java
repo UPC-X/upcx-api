@@ -1,8 +1,8 @@
 package pe.edu.upc.upcx.iam.domain.model.valueobjects;
 
-/** What an emailed code proves: a new sign-up, a password reset or a passwordless sign-in. */
+/** What an emailed code proves: a new sign-up, a password reset, a passwordless sign-in or closing the account. */
 public enum ChallengePurpose {
-    VERIFY("verify"), RESET("reset"), LOGIN("login");
+    VERIFY("verify"), RESET("reset"), LOGIN("login"), DELETE("delete");
 
     private final String value;
 

@@ -88,6 +88,13 @@ public class AuthService {
         return send(student.get().id(), email, ChallengePurpose.LOGIN, null);
     }
 
+    @Transactional
+    public UUID requestDeletionCode(UUID id) {
+        var student = students.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "auth.session_required"));
+        throttle(id);
+        return send(id, InstitutionalEmail.of(student.email()), ChallengePurpose.DELETE, null);
+    }
+
     void throttle(UUID student) {
         if (challenges.countLastMinute(student) > 0) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "auth.code_wait");
     }

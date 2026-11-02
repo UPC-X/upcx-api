@@ -12,6 +12,7 @@ import pe.edu.upc.upcx.iam.domain.model.valueobjects.PendingSignup;
 public class StudentRepository {
     // The provisional name an account shows until its owner chooses one: the local part of the address.
     private static final String PROVISIONAL_NAME = "left(split_part(email, '@', 1), 80)";
+    private static final String DELETED_NAME = "Cuenta eliminada";
     private final JdbcClient db;
 
     public StudentRepository(JdbcClient db) { this.db = db; }
@@ -64,6 +65,12 @@ public class StudentRepository {
 
     public void verifyWithoutPassword(UUID id) {
         db.sql("UPDATE students SET verified = true, name = " + PROVISIONAL_NAME + ", password_hash = NULL WHERE id = ?").param(id).update();
+    }
+
+    /** Frees the address and drops what identifies the owner. The placeholder is random because student ids are public. */
+    public void anonymize(UUID id, UUID placeholder) {
+        db.sql("UPDATE students SET email=?,name=?,password_hash=NULL,verified=false,campus=NULL,career=NULL,cycle=NULL,payment_phone=NULL,deleted_at=clock_timestamp() WHERE id=?")
+            .params("deleted-" + placeholder + "@upc.edu.pe", DELETED_NAME, id).update();
     }
 
     public void updateProfile(UUID id, UpdateProfileCommand profile) {
