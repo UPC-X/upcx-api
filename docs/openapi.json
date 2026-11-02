@@ -70,6 +70,11 @@
             "minLength": 12,
             "maxLength": 72,
             "description": "At least 12 characters and at most 72 UTF-8 bytes."
+          },
+          "termsVersion": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The version of the terms the sign-up form showed and its owner accepted. It counts once the mailbox is proven, and only if it is the current one; otherwise the student accepts through /me/terms."
           }
         }
       },
@@ -563,7 +568,9 @@
           "career",
           "cycle",
           "language",
-          "payment_phone"
+          "payment_phone",
+          "terms_version",
+          "terms_accepted"
         ],
         "properties": {
           "id": {
@@ -606,6 +613,14 @@
           "payment_phone": {
             "type": "string",
             "nullable": true
+          },
+          "terms_version": {
+            "type": "string",
+            "description": "The current version of the terms."
+          },
+          "terms_accepted": {
+            "type": "boolean",
+            "description": "Whether this student accepted the current version. Until then, publishing, contacting, messaging, agreeing and reviewing answer 403 terms.acceptance_required; a client shows the terms and calls /me/terms."
           }
         }
       },
@@ -2378,6 +2393,20 @@
           }
         }
       },
+      "TermsAcceptance": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "description": "The version of the terms the client showed."
+          }
+        }
+      },
       "StudentBlock": {
         "type": "object",
         "required": [
@@ -3205,6 +3234,7 @@
         "summary": "Publish a listing with your own image",
         "operationId": "post_listings",
         "tags": ["Catalog"],
+        "description": "Requires the current terms: 403 terms.acceptance_required until they are accepted.",
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3328,7 +3358,7 @@
             }
           }
         },
-        "description": "Replaces the listing's editable fields. Requires 1 to 5 of your own public photos (the first is the cover) and no proposed/agreed deals. Not allowed for reserved, sold or withdrawn listings."
+        "description": "Replaces the listing's editable fields. Requires 1 to 5 of your own public photos (the first is the cover) and no proposed/agreed deals. Not allowed for reserved, sold or withdrawn listings. Requires the current terms: 403 terms.acceptance_required until they are accepted."
       },
       "delete": {
         "summary": "Withdraw your own listing",
@@ -3789,7 +3819,7 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Available listings only. Keeps one conversation per listing and buyer. A block in either direction answers 403 contact.closed."
+        "description": "Available listings only. Keeps one conversation per listing and buyer. A block in either direction answers 403 contact.closed. Requires the current terms: 403 terms.acceptance_required until they are accepted."
       }
     },
     "/conversations": {
@@ -3997,7 +4027,7 @@
             }
           }
         },
-        "description": "clientId is optional. The key is scoped to the sender and the conversation: a retry with the same content duplicates neither the message nor its activity; reusing it with different content answers 409. A block in either direction answers 403 contact.closed, except for the retry of a message already delivered. Per-student budget of 60 requests per minute by default, shared across threads and sessions."
+        "description": "clientId is optional. The key is scoped to the sender and the conversation: a retry with the same content duplicates neither the message nor its activity; reusing it with different content answers 409. A block in either direction answers 403 contact.closed, except for the retry of a message already delivered. Per-student budget of 60 requests per minute by default, shared across threads and sessions. Requires the current terms: 403 terms.acceptance_required until they are accepted."
       },
       "get": {
         "summary": "Get new messages in your conversation",
@@ -4101,7 +4131,7 @@
             }
           }
         },
-        "description": "At most one open deal (proposed or agreed) per conversation (409 deal.exists). After a cancellation or a no-show, the parties can propose another one in the same chat, up to 3 unfulfilled per conversation (409 deal.attempts_exhausted). On a continuous offer, the same buyer can arrange another purchase after completing the previous one; on a single-unit listing, completing sells it. The proposal is accepted by whoever creates it and keeps proposer_id as the original author, even if the counterpart reschedules it. The price can be 0. A block in either direction answers 403 contact.closed."
+        "description": "At most one open deal (proposed or agreed) per conversation (409 deal.exists). After a cancellation or a no-show, the parties can propose another one in the same chat, up to 3 unfulfilled per conversation (409 deal.attempts_exhausted). On a continuous offer, the same buyer can arrange another purchase after completing the previous one; on a single-unit listing, completing sells it. The proposal is accepted by whoever creates it and keeps proposer_id as the original author, even if the counterpart reschedules it. The price can be 0. A block in either direction answers 403 contact.closed. Requires the current terms: 403 terms.acceptance_required until they are accepted."
       },
       "put": {
         "summary": "Reschedule the meeting and ask the counterpart to accept again",
@@ -4152,7 +4182,7 @@
             }
           }
         },
-        "description": "Only participants can change a proposed or agreed meeting before any delivery confirmation. Keeps the deal and its original author, increases revision, accepts the revision only on behalf of the editor and requires the counterpart's acceptance. Releases its own reservation until both accept again. Rejects completed, cancelled or no_show deals, deals with a confirmed delivery, past dates, another campus and listings reserved by another deal. A block in either direction answers 403 contact.closed."
+        "description": "Only participants can change a proposed or agreed meeting before any delivery confirmation. Keeps the deal and its original author, increases revision, accepts the revision only on behalf of the editor and requires the counterpart's acceptance. Releases its own reservation until both accept again. Rejects completed, cancelled or no_show deals, deals with a confirmed delivery, past dates, another campus and listings reserved by another deal. A block in either direction answers 403 contact.closed. Requires the current terms: 403 terms.acceptance_required until they are accepted."
       }
     },
     "/conversations/{id}/deal/accept": {
@@ -4206,7 +4236,7 @@
             }
           }
         },
-        "description": "When both accept, the deal becomes agreed and reserves a single-unit listing; a continuous offer is not reserved. With revision, rejects terms that changed since the screen showed them (409 deal.terms_changed). Whoever already accepted the proposal can repeat the request with no effect."
+        "description": "When both accept, the deal becomes agreed and reserves a single-unit listing; a continuous offer is not reserved. With revision, rejects terms that changed since the screen showed them (409 deal.terms_changed). Whoever already accepted the proposal can repeat the request with no effect. Requires the current terms: 403 terms.acceptance_required until they are accepted."
       }
     },
     "/conversations/{id}/deal/confirm": {
@@ -4421,7 +4451,7 @@
             }
           }
         },
-        "description": "One review per participant and completed deal; with dealId, an earlier deal in the conversation too. The comment is optional. Public reputation counts only each author's latest review."
+        "description": "One review per participant and completed deal; with dealId, an earlier deal in the conversation too. The comment is optional. Public reputation counts only each author's latest review. Requires the current terms: 403 terms.acceptance_required until they are accepted."
       }
     },
     "/images": {
@@ -5360,6 +5390,53 @@
           }
         },
         "description": "Only the blocks the signed-in student made, newest first. Blocks made against them are never listed."
+      }
+    },
+    "/me/terms": {
+      "post": {
+        "summary": "Accept the current terms of use",
+        "operationId": "accept_terms",
+        "tags": ["Profile"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermsAcceptance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "description": "Records that the signed-in student accepted this version, and when. Idempotent: accepting again keeps the first moment. A version other than the current one answers 409 terms.version_outdated and records nothing, because the client showed text that is no longer in force."
       }
     },
     "/me/deletion/code": {

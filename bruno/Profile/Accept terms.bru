@@ -1,0 +1,29 @@
+meta {
+  name: Accept terms
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/me/terms
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "version": "2026-11"
+  }
+}
+
+docs {
+  Hasta aceptar la versión vigente, publicar, editar, contactar, escribir, acordar y reseñar responden 403 `terms.acceptance_required`. Una versión anterior responde 409 `terms.version_outdated`.
+}

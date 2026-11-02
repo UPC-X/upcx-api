@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import pe.edu.upc.upcx.iam.application.internal.AuthService;
+import pe.edu.upc.upcx.testing.SyntheticTrades;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The students of a scenario, what they asked the API through its real security chain, and the rows to remove after it. */
@@ -55,6 +56,7 @@ public class ScenarioWorld {
             var id = UUID.randomUUID();
             db.sql("INSERT INTO students(id,email,name,verified,campus) VALUES (?,?,?,true,'Monterrico')")
                 .params(id, "bdd-" + id + "@upc.edu.pe", name + " (dato sintético)").update();
+            SyntheticTrades.acceptTerms(db, id);
             return new Student(id, auth.createSession(id));
         });
     }

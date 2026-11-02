@@ -35,7 +35,7 @@ public class ConversationController {
     }
 
     @PostMapping("/listings/{id}/contact") Object contact(HttpServletRequest req, @PathVariable UUID id) {
-        var buyer = iam.currentStudentId(req); commands.contact(buyer, id); return queries.opened(id, buyer);
+        var buyer = iam.currentStudentWithTerms(req); commands.contact(buyer, id); return queries.opened(id, buyer);
     }
     @GetMapping("/conversations") Object conversations(HttpServletRequest req, HttpServletResponse res,
         @RequestParam(name="listing_id", required=false) UUID listingId, @RequestParam(defaultValue="false") boolean unread,
@@ -54,7 +54,7 @@ public class ConversationController {
         commands.markRead(iam.currentStudentId(req), id); return messages.body("conversation.read");
     }
     @PostMapping("/conversations/{id}/messages") Object message(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody MessageResource resource) {
-        var sender = iam.currentStudentId(req); limits.require(sender, Category.MESSAGES);
+        var sender = iam.currentStudentWithTerms(req); limits.require(sender, Category.MESSAGES);
         commands.post(sender, id, resource.content(), resource.clientId()); return queries.detail(sender, id);
     }
 }

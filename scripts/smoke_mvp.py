@@ -33,6 +33,9 @@ def code_login_check():
     email = 'synthetic-code-' + uuid.uuid4().hex + '@upc.edu.pe'
     challenge = c.call('/auth/code', {'email': email})['challengeId']
     c.token = c.call('/auth/code/verify', {'challengeId': challenge, 'code': mail_code(email)})['token']
+    me = c.call('/auth/me')
+    assert me['terms_accepted'] is False and me['terms_version']
+    c.call('/me/terms', {'version': me['terms_version']})
     profile = c.call('/me/profile', {'name': 'Estudiante de prueba', 'campus': 'Villa', 'career': 'Ingeniería',
                                      'cycle': '7', 'language': 'es', 'paymentPhone': None}, method='PUT')
     assert profile['email'] == email and profile['campus'] == 'Villa' and profile['payment_phone'] is None
@@ -184,6 +187,32 @@ def safety_check():
     assert buyer.call(path+'/messages', {'content': 'Otra vez en contacto'})['contact_closed'] is False
 
 
+def terms_check():
+    """v0.9: what binds a student waits for the current terms, and an accepted sign-up counts once the mailbox is proven."""
+    current = Client()
+    email = 'synthetic-terms-' + uuid.uuid4().hex + '@upc.edu.pe'
+    challenge = current.call('/auth/code', {'email': email})['challengeId']
+    current.token = current.call('/auth/code/verify', {'challengeId': challenge, 'code': mail_code(email)})['token']
+    version = current.call('/auth/me')['terms_version']
+    item = {'title': 'Términos v0.9', 'description': 'Solo prueba sintética', 'price': 15, 'campus': 'Monterrico',
+            'category': 'Otros', 'condition': 'Usado', 'imageId': current.upload()}
+    assert current.call('/listings', item, status=403)['code'] == 'terms.acceptance_required'
+    assert current.call('/me/terms', {'version': '2000-01'}, status=409)['code'] == 'terms.version_outdated'
+    assert current.call('/auth/me')['terms_accepted'] is False
+    current.call('/me/terms', {'version': version})
+    current.call('/me/terms', {'version': version})
+    assert current.call('/auth/me')['terms_accepted'] is True
+    assert current.call('/listings', item)['id']
+
+    signup = Client()
+    email = 'synthetic-terms-' + uuid.uuid4().hex + '@upc.edu.pe'
+    challenge = signup.call('/auth/register', {'email': email, 'name': 'Estudiante de prueba', 'password': PASSWORD,
+                                               'termsVersion': version})['challengeId']
+    signup.call('/auth/verify', {'challengeId': challenge, 'code': mail_code(email)})
+    signup.token = signup.call('/auth/login', {'email': email, 'password': PASSWORD})['token']
+    assert signup.call('/auth/me')['terms_accepted'] is True
+
+
 def account_deletion_check(leaving):
     """v0.9: closing an account takes an emailed code, waits for open deals and keeps the other person's record whole."""
     buyer = account()
@@ -322,8 +351,9 @@ def main():
     transactions_check()
     public_support_check()
     safety_check()
+    terms_check()
     account_deletion_check(leaving)
-    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts, continuous offers, blocks, reports about people and account deletion.')
+    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts, continuous offers, blocks, reports about people, versioned terms and account deletion.')
 
 
 if __name__ == '__main__':

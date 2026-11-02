@@ -67,6 +67,7 @@ def account(kind='mobile'):
  result=c.call('/auth/login',{'email':email,'password':PASSWORD});c.token=result.get('token')
  if kind=='web':assert 'token' not in result
  c.me=c.call('/auth/me');c.email=email
+ c.call('/me/terms',{'version':c.me['terms_version']})
  return c
 
 def main():

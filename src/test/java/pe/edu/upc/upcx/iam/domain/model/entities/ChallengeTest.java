@@ -46,7 +46,7 @@ class ChallengeTest {
 
     @Test
     void onlyTheSignupsOwnCodeKeepsWhatItTyped() {
-        var pending = new PendingSignup("Estudiante sintético", "synthetic-hash");
+        var pending = new PendingSignup("Estudiante sintético", "synthetic-hash", null);
         assertThat(issue(ChallengePurpose.VERIFY, pending).claim()).isEqualTo(Challenge.Claim.APPLY_SIGNUP);
         assertThat(issue(ChallengePurpose.VERIFY, null).claim()).isEqualTo(Challenge.Claim.DISCARD_SIGNUP);
         assertThat(issue(ChallengePurpose.LOGIN, null).claim()).isEqualTo(Challenge.Claim.DISCARD_SIGNUP);

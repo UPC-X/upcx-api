@@ -31,7 +31,7 @@ public class ChallengeRepository {
 
     /** The sign-up a previous verification code carries, only if that code belongs to this student. */
     public Optional<PendingSignup> findPendingSignup(UUID id, UUID studentId) {
-        return db.sql("SELECT pending_name, pending_password_hash FROM challenges WHERE id = ? AND student_id = ? AND purpose = 'verify' AND pending_password_hash IS NOT NULL")
+        return db.sql("SELECT pending_name, pending_password_hash, pending_terms_version FROM challenges WHERE id = ? AND student_id = ? AND purpose = 'verify' AND pending_password_hash IS NOT NULL")
             .params(id, studentId).query(PendingSignup.class).optional();
     }
 
@@ -41,9 +41,10 @@ public class ChallengeRepository {
     }
 
     public void insert(Challenge c) {
-        db.sql("INSERT INTO challenges(id,student_id,purpose,secret_hash,expires_at,pending_name,pending_password_hash) VALUES (?,?,?,?,?,?,?)")
+        db.sql("INSERT INTO challenges(id,student_id,purpose,secret_hash,expires_at,pending_name,pending_password_hash,pending_terms_version) VALUES (?,?,?,?,?,?,?,?)")
             .params(c.id(), c.studentId(), c.purpose().value(), c.secretHash(), OffsetDateTime.ofInstant(c.expiresAt(), ZoneOffset.UTC),
-                c.pending() == null ? null : c.pending().pendingName(), c.pending() == null ? null : c.pending().pendingPasswordHash()).update();
+                c.pending() == null ? null : c.pending().pendingName(), c.pending() == null ? null : c.pending().pendingPasswordHash(),
+                c.pending() == null ? null : c.pending().pendingTermsVersion()).update();
     }
 
     public void saveAttempt(Challenge c) {
@@ -73,6 +74,6 @@ public class ChallengeRepository {
         return new Challenge(rs.getObject("id", UUID.class), rs.getObject("student_id", UUID.class),
             ChallengePurpose.of(rs.getString("purpose")), rs.getString("secret_hash"),
             rs.getObject("expires_at", OffsetDateTime.class).toInstant(), rs.getInt("attempts"), rs.getBoolean("used"),
-            pendingHash == null ? null : new PendingSignup(rs.getString("pending_name"), pendingHash));
+            pendingHash == null ? null : new PendingSignup(rs.getString("pending_name"), pendingHash, rs.getString("pending_terms_version")));
     }
 }

@@ -22,6 +22,7 @@ import pe.edu.upc.upcx.marketplace.domain.model.commands.SaveListingCommand;
 import pe.edu.upc.upcx.marketplace.domain.model.queries.SearchListingsQuery;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
+import pe.edu.upc.upcx.testing.SyntheticTrades;
 import pe.edu.upc.upcx.transactions.application.internal.DealCommandService;
 import pe.edu.upc.upcx.transactions.application.internal.ReputationQueryService;
 import pe.edu.upc.upcx.transactions.application.internal.ReviewCommandService;
@@ -66,6 +67,7 @@ class MarketV03bIntegrationTests {
         var id = UUID.randomUUID();
         db.sql("INSERT INTO students(id,email,name,verified,campus) VALUES (?,?,?,true,'Monterrico')")
             .params(id, "mercado-" + id + "@upc.edu.pe", "Estudiante Sintético").update();
+        SyntheticTrades.acceptTerms(db, id);
         students.add(id);
         return id;
     }
