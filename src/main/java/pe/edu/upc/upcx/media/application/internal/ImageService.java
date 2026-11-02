@@ -77,6 +77,23 @@ public class ImageService {
         catch (IOException e) { throw unavailable(e); }
     }
 
+    /**
+     * A closed account's photos leave the bucket once the closing commits, so a rollback loses nothing. Their rows stay
+     * because closed listings still reference them; asking for a removed object answers 404. A receipt is not touched:
+     * it also belongs to the other person's closed deal.
+     */
+    public void removeListingPhotosOf(UUID owner) {
+        var keys = images.listingPhotoKeysOf(owner);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                for (var key : keys) {
+                    try { storage.delete(key); }
+                    catch (IOException | RuntimeException e) { log.warn("No se pudo eliminar la foto {} de una cuenta cerrada.", key); }
+                }
+            }
+        });
+    }
+
     private void cleanup(String key, Exception original) {
         try { storage.delete(key); }
         catch (IOException e) {

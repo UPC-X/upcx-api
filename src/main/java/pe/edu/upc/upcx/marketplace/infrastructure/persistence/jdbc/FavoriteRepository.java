@@ -18,4 +18,9 @@ public class FavoriteRepository {
     public void remove(UUID student, UUID listing) {
         db.sql("DELETE FROM favorites WHERE student_id=? AND listing_id=?").params(student, listing).update();
     }
+
+    /** The student's favorites, and those of anyone else on the student's listings. */
+    public void removeAllAround(UUID student) {
+        db.sql("DELETE FROM favorites WHERE student_id=? OR listing_id IN (SELECT id FROM listings WHERE seller_id=?)").params(student, student).update();
+    }
 }

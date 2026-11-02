@@ -12,7 +12,7 @@ public interface OtpMailer {
 
     default void send(UUID challengeId, String recipient, String purpose, String code) {
         var locale = locale();
-        deliver("upcx-otp/" + challengeId, recipient, subject(purpose, locale), text(code, locale));
+        deliver("upcx-otp/" + challengeId, recipient, subject(purpose, locale), "delete".equals(purpose) ? deletionText(code, locale) : text(code, locale));
     }
 
     /** The request language, or English when the mail is not tied to a request. */
@@ -29,6 +29,7 @@ public interface OtpMailer {
         var title = switch (purpose) {
             case "verify" -> es ? "Verifica tu correo" : "Verify your email";
             case "login" -> es ? "Tu código de acceso" : "Your access code";
+            case "delete" -> es ? "Confirma la eliminación de tu cuenta" : "Confirm deleting your account";
             default -> es ? "Recupera tu acceso" : "Recover your access";
         };
         return "UPC-X · " + title;
@@ -40,6 +41,14 @@ public interface OtpMailer {
                 + "\nSi no lo pediste, ignora este correo: sin este código nadie puede usar tu cuenta."
             : "Your UPC-X code is: " + code + "\nIt expires in 10 minutes. Do not share it."
                 + "\nIf you did not request it, ignore this email: without this code nobody can use your account.";
+    }
+
+    static String deletionText(String code, Locale locale) {
+        return spanish(locale)
+            ? "Tu código para eliminar tu cuenta de UPC-X es: " + code + "\nVence en 10 minutos. No lo compartas. La eliminación no se puede deshacer."
+                + "\nSi no lo pediste, ignora este correo y cambia tu contraseña: sin este código nadie puede eliminar tu cuenta."
+            : "Your code to delete your UPC-X account is: " + code + "\nIt expires in 10 minutes. Do not share it. Deletion cannot be undone."
+                + "\nIf you did not request it, ignore this email and change your password: without this code nobody can delete your account.";
     }
 
     static ResponseStatusException unavailable() {

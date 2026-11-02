@@ -62,6 +62,13 @@ public class DealRepository {
             .param(listingId).query(Integer.class).single();
     }
 
+    /** Open deals where the student takes part, as buyer or as seller. */
+    public int countOpenFor(UUID student) {
+        return db.sql("SELECT count(*) FROM deals d JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id"
+            + " WHERE (c.buyer_id=? OR l.seller_id=?) AND d.status IN ('proposed','agreed')")
+            .params(student, student).query(Integer.class).single();
+    }
+
     public void insert(Deal deal) {
         var t = deal.terms();
         db.sql("INSERT INTO deals(id,conversation_id,price,campus,meeting_point,meeting_at,buyer_accepted,seller_accepted,proposer_id,revision) VALUES (?,?,?,?,?,?,?,?,?,?)")

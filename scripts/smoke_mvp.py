@@ -4,9 +4,10 @@ import datetime
 import http.cookiejar
 import json
 import pathlib
+import time
 import urllib.request
 import uuid
-from smoke import API, PNG, Client, account, mail_code
+from smoke import API, PASSWORD, PNG, Client, account, mail_code
 
 # The served contract must be the one in the repository, whatever its version.
 CONTRACT_VERSION = json.loads((pathlib.Path(__file__).resolve().parents[1] / 'docs' / 'openapi.json')
@@ -183,9 +184,48 @@ def safety_check():
     assert buyer.call(path+'/messages', {'content': 'Otra vez en contacto'})['contact_closed'] is False
 
 
+def account_deletion_check(leaving):
+    """v0.9: closing an account takes an emailed code, waits for open deals and keeps the other person's record whole."""
+    buyer = account()
+    item = {'title': 'Cierre v0.9 '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética', 'price': 15,
+            'campus': 'Monterrico', 'category': 'Otros', 'condition': 'Usado', 'imageId': leaving.upload()}
+    lid = leaving.call('/listings', item)['id']
+    path = '/conversations/'+buyer.call('/listings/'+lid+'/contact', {})['id']
+    buyer.call(path+'/messages', {'content': 'Mensaje sintético'})
+    meeting = (datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=1)).isoformat()
+    buyer.call(path+'/deal', {'price': 15, 'campus': 'Monterrico', 'meetingPoint': 'Biblioteca', 'meetingAt': meeting})
+    assert leaving.call('/me/deletion/code', {}, status=409)['code'] == 'account.open_deals'
+    buyer.call(path+'/deal/cancel', {})
+
+    # A new account waits out the minute between codes, as anyone would.
+    for _ in range(65):
+        try:
+            challenge = leaving.call('/me/deletion/code', {})['challengeId']
+            break
+        except AssertionError as error:
+            assert error.args[0][1] == 429, error
+            time.sleep(1)
+    code = mail_code(leaving.email)
+    wrong = '000000' if code != '000000' else '111111'
+    leaving.call('/me/deletion', {'challengeId': challenge, 'code': wrong}, status=400)
+    leaving.call('/auth/me')
+    leaving.call('/me/deletion', {'challengeId': challenge, 'code': code})
+
+    leaving.call('/auth/me', status=401)
+    leaving.call('/auth/login', {'email': leaving.email, 'password': PASSWORD}, status=401)
+    buyer.call('/students/'+leaving.me['id'], status=404)
+    buyer.call('/listings/'+lid, status=404)
+    detail = buyer.call(path)
+    assert detail['seller_name'] == 'Cuenta eliminada' and detail['contact_closed'] is True and detail['blocked_by_me'] is False
+    assert len(detail['messages']) == 1
+    assert buyer.call(path+'/messages', {'content': 'No debe llegar'}, status=403)['code'] == 'contact.closed'
+    assert Client().call('/auth/register', {'email': leaving.email, 'name': 'Otra cuenta sintética', 'password': PASSWORD})['challengeId']
+
+
 def main():
     assert Client().call('/openapi.json')['info']['version'] == CONTRACT_VERSION
     code_login_check()
+    leaving = account('web')
     seller, buyer, stranger = account('web'), account(), account()
     image = seller.upload()
     payload = {'title': 'Libro MVP '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética',
@@ -282,7 +322,8 @@ def main():
     transactions_check()
     public_support_check()
     safety_check()
-    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts, continuous offers, blocks and reports about people.')
+    account_deletion_check(leaving)
+    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts, continuous offers, blocks, reports about people and account deletion.')
 
 
 if __name__ == '__main__':

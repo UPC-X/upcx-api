@@ -1,0 +1,30 @@
+meta {
+  name: Delete account
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/me/deletion
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "challengeId": "{{challengeId}}",
+    "code": "{{code}}"
+  }
+}
+
+docs {
+  No se puede deshacer: usar solo con una cuenta sintética. Después, la sesión deja de funcionar y hay que volver a registrar otra cuenta para seguir con la colección.
+}

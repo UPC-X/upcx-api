@@ -48,7 +48,7 @@ public class ConversationQueryRepository {
 
     public InboxPage inboxPage(UUID student, UUID listingId, boolean unread, Pagination page) {
         var base = "SELECT c.*,l.title,s.name AS seller_name,b.name AS buyer_name,"
-            + " EXISTS (SELECT 1 FROM student_blocks x WHERE (x.blocker_id=c.buyer_id AND x.blocked_id=l.seller_id) OR (x.blocker_id=l.seller_id AND x.blocked_id=c.buyer_id)) AS contact_closed,"
+            + " (s.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL OR EXISTS (SELECT 1 FROM student_blocks x WHERE (x.blocker_id=c.buyer_id AND x.blocked_id=l.seller_id) OR (x.blocker_id=l.seller_id AND x.blocked_id=c.buyer_id))) AS contact_closed,"
             + " EXISTS (SELECT 1 FROM student_blocks x WHERE x.blocker_id=? AND x.blocked_id IN (c.buyer_id,l.seller_id)) AS blocked_by_me,"
             + " (SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,"
             + " (SELECT max(m.created_at) FROM messages m WHERE m.conversation_id=c.id) AS last_message_at,"

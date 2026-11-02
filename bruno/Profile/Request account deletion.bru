@@ -1,0 +1,27 @@
+meta {
+  name: Request account deletion
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/me/deletion/code
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("challengeId", res.getBody().challengeId);
+}
+
+docs {
+  Envía el código al correo de la sesión. Un acuerdo abierto responde 409 `account.open_deals` sin enviar nada.
+}

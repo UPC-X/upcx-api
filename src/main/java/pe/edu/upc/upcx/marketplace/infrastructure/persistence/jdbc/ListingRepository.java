@@ -52,6 +52,15 @@ public class ListingRepository {
             .params(listing.status().value(), listing.reservedDealId(), listing.id()).update();
     }
 
+    /**
+     * Locks in a stable order first, so a deal step on any of them waits and then finds it withdrawn. A sold listing
+     * stays sold: it is also the buyer's record.
+     */
+    public void withdrawAllOf(UUID seller) {
+        db.sql("SELECT id FROM listings WHERE seller_id=? ORDER BY id FOR UPDATE").param(seller).query(UUID.class).list();
+        db.sql("UPDATE listings SET status='withdrawn',reserved_deal_id=NULL WHERE seller_id=? AND status NOT IN ('sold','withdrawn')").param(seller).update();
+    }
+
     public void markUnderReview(UUID id) { db.sql("UPDATE listings SET under_review=true WHERE id=?").param(id).update(); }
 
     private void savePhotos(Listing listing) {
