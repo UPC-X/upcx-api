@@ -91,8 +91,12 @@ Configurar secretos de Render:
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Clave S3 limitada al bucket |
 | `RESEND_API_KEY` | Clave de envío del dominio verificado |
 | `MAIL_FROM` | `no-reply@notifications.upcx.tech` |
+| `BREVO_API_KEY` | Opcional: primer respaldo de correo |
+| `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` | Opcional: segundo respaldo de correo |
 
 `production` exige base de datos, cookies seguras, R2 y Resend, y conserva archivos fuera del disco efímero. Local: `MEDIA_STORAGE=local` y `MAIL_PROVIDER=smtp` para volumen de fotos y Mailpit.
+
+Si Resend rechaza un envío o no responde, el código pasa a Brevo y después a Mailjet. Cada respaldo entra solo si tiene su clave y usa el mismo `MAIL_FROM`, por lo que su dominio debe quedar verificado en ese proveedor antes de configurarla. Al arrancar, el log nombra los proveedores activos. Cuando ninguno acepta el correo la API responde 503 con `mail.daily_quota` (el cupo diario de Resend vuelve a medianoche UTC, 19:00 en Perú), `mail.monthly_quota` o `mail.unavailable`.
 
 En Namify/.TECH añadir CNAME `api` al destino de Render y los registros exactos de Resend para `notifications.upcx.tech`. Esperar verificación DNS/TLS antes de la entrega. Configurar credenciales como secretos, fuera de Git.
 
