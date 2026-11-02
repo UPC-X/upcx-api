@@ -7,7 +7,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public interface OtpMailer {
-    void send(UUID challengeId, String recipient, String purpose, String code);
+    /** Sends one plain-text message, or fails with a controlled 503 that carries no provider details. */
+    void deliver(String key, String recipient, String subject, String text);
+
+    default void send(UUID challengeId, String recipient, String purpose, String code) {
+        var locale = locale();
+        deliver("upcx-otp/" + challengeId, recipient, subject(purpose, locale), text(code, locale));
+    }
 
     /** The request language, or English when the mail is not tied to a request. */
     static Locale locale() {
