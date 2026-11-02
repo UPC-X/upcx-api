@@ -542,7 +542,7 @@
           "token": {
             "type": "string",
             "minLength": 1,
-            "description": "Opaque token; keep it in the device's secure storage."
+            "description": "Opaque token; keep it in the device's secure storage. Using it renews it for 30 days."
           }
         },
         "additionalProperties": false
@@ -2613,7 +2613,7 @@
     "/auth/register": {
       "post": {
         "summary": "Register an account and send a code",
-        "description": "Emails a code. The name and password stay in this challenge and apply only when it is completed. An unverified account can register again (one email per minute); 409 only when the account is already verified.",
+        "description": "Emails a code. The name and password stay in this challenge and apply only when it is completed. An unverified account can register again (one code per minute and five per day; each connection can make 30 requests per hour across register, resend and forgot); 409 only when the account is already verified.",
         "operationId": "post_auth_register",
         "tags": ["Access"],
         "responses": {
@@ -2664,6 +2664,7 @@
     "/auth/login": {
       "post": {
         "summary": "Sign in on web or mobile",
+        "description": "Sends no email. A mobile session stays open until 30 days pass without using it; a web session lasts 12 hours.",
         "operationId": "post_auth_login",
         "tags": ["Access"],
         "responses": {
@@ -2716,108 +2717,10 @@
         }
       }
     },
-    "/auth/code": {
-      "post": {
-        "summary": "Request a sign-in code by email",
-        "operationId": "post_auth_code",
-        "tags": ["Access"],
-        "description": "Creates the account without a password when it does not exist, and emails a 6-digit code valid for 10 minutes. Accepts @upc.edu.pe addresses only. One email per minute per account.",
-        "responses": {
-          "200": {
-            "description": "Operation completed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChallengeResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
-          }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Client"
-          }
-        ],
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Address"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/code/verify": {
-      "post": {
-        "summary": "Sign in with the emailed code",
-        "operationId": "post_auth_code_verify",
-        "tags": ["Access"],
-        "description": "Checks the code (5 attempts) and opens the session. With X-UPCX-Client=mobile it returns token; with web it returns Set-Cookie.",
-        "responses": {
-          "200": {
-            "description": "Operation completed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              }
-            },
-            "headers": {
-              "Set-Cookie": {
-                "description": "Web client only: upcx_session; HttpOnly; Secure in production; SameSite=Lax; Path=/api; lasts 12 hours.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
-          }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Client"
-          }
-        ],
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Verify"
-              }
-            }
-          }
-        }
-      }
-    },
     "/auth/verify": {
       "post": {
         "summary": "Verify the institutional email",
-        "description": "When the challenge is the sign-up one, applies its name and password. With a code resent without that challenge, the account is verified without a password: set one through recovery or sign in with a code from the app.",
+        "description": "When the challenge is the sign-up one, applies its name and password. With a code resent without that challenge, the account is verified without a password: set one through recovery.",
         "operationId": "post_auth_verify",
         "tags": ["Access"],
         "responses": {
@@ -2909,6 +2812,7 @@
     "/auth/forgot": {
       "post": {
         "summary": "Request a recovery code",
+        "description": "Also lets an account without a password create one. Saving the new password closes every session of the account. An account gets one code per minute and five per day; each connection can make 30 requests per hour across register, resend and forgot.",
         "operationId": "post_auth_forgot",
         "tags": ["Access"],
         "responses": {

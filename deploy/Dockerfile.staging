@@ -24,6 +24,8 @@ RUN groupadd --system upcx && useradd --system --gid upcx upcx && mkdir uploads 
 COPY --from=api /build/target/*.jar app.jar
 COPY --from=web /web/dist web
 ENV UPCX_WEB_DIR=/app/web
+# Codes stay in the staging log: tests spend no mail quota and reach no real mailbox.
+ENV STAGING_MAIL_PROVIDER=log
 USER upcx
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

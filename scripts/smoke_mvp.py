@@ -27,12 +27,19 @@ def public_support_check():
     print('PASS: public support receipt, private lookup, email validation and localized suggested points.')
 
 
-def code_login_check():
-    """v0.3 access by emailed code, profile edit, catalog vocabulary and listing filters."""
+def first_access(prefix):
+    """The first access of the app: one code proves the mailbox, and from then on the password opens the session."""
     c = Client()
-    email = 'synthetic-code-' + uuid.uuid4().hex + '@upc.edu.pe'
-    challenge = c.call('/auth/code', {'email': email})['challengeId']
-    c.token = c.call('/auth/code/verify', {'challengeId': challenge, 'code': mail_code(email)})['token']
+    email = prefix + uuid.uuid4().hex + '@upc.edu.pe'
+    challenge = c.call('/auth/register', {'email': email, 'name': 'Estudiante de prueba', 'password': PASSWORD})['challengeId']
+    c.call('/auth/verify', {'challengeId': challenge, 'code': mail_code(email)})
+    c.token = c.call('/auth/login', {'email': email, 'password': PASSWORD})['token']
+    return c, email
+
+
+def first_access_check():
+    """First access of the app, profile edit, catalog vocabulary and listing filters."""
+    c, email = first_access('synthetic-first-')
     me = c.call('/auth/me')
     assert me['terms_accepted'] is False and me['terms_version']
     c.call('/me/terms', {'version': me['terms_version']})
@@ -189,10 +196,7 @@ def safety_check():
 
 def terms_check():
     """v0.9: what binds a student waits for the current terms, and an accepted sign-up counts once the mailbox is proven."""
-    current = Client()
-    email = 'synthetic-terms-' + uuid.uuid4().hex + '@upc.edu.pe'
-    challenge = current.call('/auth/code', {'email': email})['challengeId']
-    current.token = current.call('/auth/code/verify', {'challengeId': challenge, 'code': mail_code(email)})['token']
+    current, _ = first_access('synthetic-terms-')
     version = current.call('/auth/me')['terms_version']
     item = {'title': 'Términos v0.9', 'description': 'Solo prueba sintética', 'price': 15, 'campus': 'Monterrico',
             'category': 'Otros', 'condition': 'Usado', 'imageId': current.upload()}
@@ -253,7 +257,7 @@ def account_deletion_check(leaving):
 
 def main():
     assert Client().call('/openapi.json')['info']['version'] == CONTRACT_VERSION
-    code_login_check()
+    first_access_check()
     leaving = account('web')
     seller, buyer, stranger = account('web'), account(), account()
     image = seller.upload()

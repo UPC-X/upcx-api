@@ -45,15 +45,8 @@ public class AuthController {
         auth.verify(r.challengeId(), r.code(), ChallengePurpose.RESET, r.password()); return messages.body("auth.password_updated");
     }
     @PostMapping("/login") Map<?,?> login(@Valid @RequestBody CredentialsResource r, HttpServletRequest req, HttpServletResponse res) {
-        return session(req, res, auth.login(r.email(), r.password()));
-    }
-    @PostMapping("/code") Map<?,?> code(@Valid @RequestBody EmailResource r) { return Map.of("challengeId", auth.requestLoginCode(r.email())); }
-    @PostMapping("/code/verify") Map<?,?> codeVerify(@Valid @RequestBody VerifyResource r, HttpServletRequest req, HttpServletResponse res) {
-        return session(req, res, auth.loginWithCode(r.challengeId(), r.code()));
-    }
-    Map<?,?> session(HttpServletRequest req, HttpServletResponse res, String token) {
-        if ("mobile".equals(req.getHeader("X-UPCX-Client"))) return Map.of("token", token);
-        res.addHeader("Set-Cookie", cookie(token, 43200));
+        if ("mobile".equals(req.getHeader("X-UPCX-Client"))) return Map.of("token", auth.login(r.email(), r.password(), true));
+        res.addHeader("Set-Cookie", cookie(auth.login(r.email(), r.password()), 43200));
         return messages.body("auth.signed_in");
     }
     @GetMapping("/me") Map<?,?> me(HttpServletRequest req) {

@@ -272,6 +272,18 @@ class OtpMailerTests {
     }
 
     @Test
+    void theLogMailerOnlyStartsOnStaging() {
+        var log = context().withPropertyValues("upcx.mail-provider=log");
+        log.withPropertyValues("upcx.web-origin=https://upcx-staging.onrender.com").run(app -> {
+            assertThat(app).hasSingleBean(LogOtpMailer.class);
+            assertThat(app).doesNotHaveBean(SmtpOtpMailer.class);
+            assertThat(app).doesNotHaveBean(FailoverOtpMailer.class);
+        });
+        log.withPropertyValues("upcx.web-origin=https://app.upcx.tech")
+            .run(app -> assertThat(app).hasFailed().getFailure().rootCause().hasMessageContaining("only runs on staging"));
+    }
+
+    @Test
     void providersRejectInsecureRemoteEndpoints() {
         assertThatThrownBy(() -> new ResendMailApi(RestClient.create(), "synthetic-key", SENDER, "http://remote.example.test/emails"))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("HTTPS");
@@ -286,10 +298,10 @@ class OtpMailerTests {
         LocaleContextHolder.setLocale(Locale.forLanguageTag("es-419"));
         try {
             var sender = mock(JavaMailSender.class);
-            new SmtpOtpMailer(sender, SENDER).send(UUID.randomUUID(), RECIPIENT, "login", "111111");
+            new SmtpOtpMailer(sender, SENDER).send(UUID.randomUUID(), RECIPIENT, "verify", "111111");
             var sent = ArgumentCaptor.forClass(SimpleMailMessage.class);
             verify(sender).send(sent.capture());
-            assertThat(sent.getValue().getSubject()).isEqualTo("UPC-X · Tu código de acceso");
+            assertThat(sent.getValue().getSubject()).isEqualTo("UPC-X · Verifica tu correo");
             assertThat(sent.getValue().getText()).contains("111111", "10 minutos");
         } finally {
             LocaleContextHolder.resetLocaleContext();
@@ -317,7 +329,7 @@ class OtpMailerTests {
 
     private static ApplicationContextRunner context() {
         return new ApplicationContextRunner()
-            .withUserConfiguration(SmtpOtpMailer.class, HttpMailConfiguration.class)
+            .withUserConfiguration(SmtpOtpMailer.class, LogOtpMailer.class, HttpMailConfiguration.class)
             .withBean(JavaMailSender.class, () -> mock(JavaMailSender.class))
             .withPropertyValues("upcx.mail-from=" + SENDER);
     }

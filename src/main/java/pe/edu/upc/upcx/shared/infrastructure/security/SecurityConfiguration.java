@@ -25,7 +25,8 @@ public class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, @Value("${upcx.web-origin}") List<String> origins,
-                                 MessageSource messages, LocaleResolver locales) throws Exception {
+                                 MessageSource messages, LocaleResolver locales,
+                                 @Value("${upcx.rate-limits.auth-mail.limit:30}") int mailRequestsPerHour) throws Exception {
         var cors = new CorsConfiguration();
         // Comma-separated exact origins; local development accepts both loopback spellings.
         cors.setAllowedOrigins(origins);
@@ -41,7 +42,7 @@ public class SecurityConfiguration {
             .authorizeHttpRequests(c -> c.anyRequest().permitAll())
             // The id comes first, so CORS, rate-limit and client-header refusals are logged and answered with it too.
             .addFilterBefore(new RequestIdFilter(), CorsFilter.class)
-            .addFilterBefore(new AuthRateLimitFilter(messages, locales), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new AuthRateLimitFilter(messages, locales, mailRequestsPerHour), UsernamePasswordAuthenticationFilter.class)
             .addFilterAfter(new ClientHeaderFilter(), AuthRateLimitFilter.class)
             .build();
     }

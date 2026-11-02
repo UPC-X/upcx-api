@@ -107,18 +107,6 @@ class PendingSignupIntegrationTests {
     }
 
     @Test
-    void appLoginCodeOnAnAccountTheClassmateRegisteredDropsTheirPassword() {
-        var email = address();
-        auth.register(email, "Compañero sintético", CLASSMATE_PASSWORD);
-        allowAnotherCode(email);
-
-        var challenge = auth.requestLoginCode(email);
-        assertThat(auth.loginWithCode(challenge, codes.get(challenge))).isNotBlank();
-
-        assertLoginRejected(email, CLASSMATE_PASSWORD);
-    }
-
-    @Test
     void passwordRecoveryVerifiesAnUnverifiedAccountForTheOwner() {
         var email = address();
         auth.register(email, "Compañero sintético", CLASSMATE_PASSWORD);
