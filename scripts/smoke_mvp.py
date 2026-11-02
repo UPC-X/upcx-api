@@ -174,7 +174,7 @@ def safety_check():
     report = {'reason': 'harassment', 'detail': 'Reporte sintético', 'conversationId': cid, 'messageId': sent}
     receipt = seller.call(target+'/reports', report)
     assert receipt['status'] == 'open' and receipt['message_id'] == sent and 'reporter_id' not in receipt
-    assert seller.call(target+'/reports', report, status=409)['code'] == 'student_report.already_open'
+    assert seller.call(target+'/reports', report, status=409)['code'] == 'report.person_already_open'
     assert seller.call('/students/'+seller.me['id']+'/reports', {'reason': 'other'}, status=403)['code'] == 'report.self'
 
     seller.call(target+'/block', method='DELETE')

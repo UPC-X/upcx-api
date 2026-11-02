@@ -5415,7 +5415,7 @@
             "$ref": "#/components/responses/Error429"
           }
         },
-        "description": "Session required. Your own account answers 403 report.self. Without a conversation the student must have an active account; with one, it must be shared with them, and a message must be theirs (404 otherwise). Each student keeps at most one open or reviewing report per person (409 student_report.already_open); after it closes they can report again. The reported student is not told, and nothing is sanctioned automatically. Shares its budget with listing reports: 5 requests/hour by default."
+        "description": "Session required. Your own account answers 403 report.self. Without a conversation the student must have an active account; with one, it must be shared with them, and a message must be theirs (404 otherwise). Each student keeps at most one open or reviewing report per person (409 report.person_already_open); after it closes they can report again. The reported student is not told, and nothing is sanctioned automatically. Shares its budget with listing reports: 5 requests/hour by default."
       }
     }
   }

@@ -29,7 +29,7 @@ public class StudentReportCommandService {
         var report = StudentReport.create(reporter, reported, conversationId, messageId, reason, detail);
         if (conversationId != null) communication.requireReportContext(reporter, reported, conversationId, messageId);
         else iam.requireVerifiedStudent(reported);
-        var receipt = reports.insert(report).orElseThrow(() -> DomainException.conflict("student_report.already_open"));
+        var receipt = reports.insert(report).orElseThrow(() -> DomainException.conflict("report.person_already_open"));
         events.publishEvent(new ModerationRequested(report.id(), "persona", report.reason()));
         return receipt;
     }

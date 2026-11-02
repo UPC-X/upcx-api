@@ -128,7 +128,7 @@ class StudentReportIntegrationTests {
     @Test
     void oneOpenReportPerPersonAllowsAnotherAfterItCloses() throws Exception {
         report(sellerToken, buyer, "{\"reason\":\"other\"}").andExpect(status().isOk()).andExpect(jsonPath("$.detail").isEmpty());
-        report(sellerToken, buyer, "{\"reason\":\"spam\"}").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("student_report.already_open"));
+        report(sellerToken, buyer, "{\"reason\":\"spam\"}").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("report.person_already_open"));
         db.sql("UPDATE student_reports SET status='reviewing' WHERE reporter_id=?").param(seller).update();
         report(sellerToken, buyer, "{\"reason\":\"spam\"}").andExpect(status().isConflict());
         report(outsiderToken, buyer, "{\"reason\":\"spam\"}").andExpect(status().isOk());
