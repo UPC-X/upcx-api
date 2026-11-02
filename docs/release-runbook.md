@@ -110,4 +110,4 @@ Candidato y recibos son obligatorios y duran treinta días. Si la cuota impide g
 
 El 27/10/2026 se verificaron los presupuestos de Actions en cero con bloqueo de uso adicional. El CI de `main` aún rechazó cargas por cuota; el titular eligió mantener US$0 y esperar al reinicio del ciclo el 1/11/2026. Comprobar después una carga real antes de declarar resuelto el bloqueo. Reducir retención o borrar reportes no elimina el consumo ya acumulado. No modificar el presupuesto ni relajar los gates para continuar.
 
-El respaldo de la limpieza previa de reportes permanece fuera de Git en `target/artifact-backup-20261026/manifest.json`, con SHA256 y validación ZIP. Preservar ejecuciones, logs, candidatos y recibos. Ver [facturación de Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+El respaldo local de la limpieza de reportes de octubre se eliminó el 1/11/2026 por decisión del titular. Preservar ejecuciones, logs, candidatos y recibos. Ver [facturación de Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
