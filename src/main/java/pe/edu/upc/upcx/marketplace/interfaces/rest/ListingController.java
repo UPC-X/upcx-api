@@ -44,7 +44,11 @@ public class ListingController {
         res.setHeader("X-Total-Count", String.valueOf(found.total()));
         return found.items();
     }
-    @GetMapping("/meta") Object meta() { return queries.meta(); }
+    @GetMapping("/meta") Object meta(HttpServletResponse res) {
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        res.addHeader("Vary", "Accept-Language");
+        return queries.meta();
+    }
     @PostMapping("/listings") Object publish(HttpServletRequest req, @Valid @RequestBody SaveListingResource resource) {
         return queries.published(commands.publish(iam.currentStudentWithTerms(req), resource.toCommand()));
     }

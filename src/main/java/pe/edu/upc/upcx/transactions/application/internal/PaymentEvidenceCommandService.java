@@ -1,6 +1,10 @@
 package pe.edu.upc.upcx.transactions.application.internal;
 
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +31,14 @@ public class PaymentEvidenceCommandService {
     private final DealRepository deals;
     private final PaymentEvidenceRepository evidences;
     private final ApplicationEventPublisher events;
+    private TransactionTemplate transactions;
+
+    @Autowired
+    public PaymentEvidenceCommandService(CommunicationContextFacade communication, MarketplaceContextFacade marketplace, MediaContextFacade media,
+                                         DealRepository deals, PaymentEvidenceRepository evidences, ApplicationEventPublisher events, PlatformTransactionManager manager) {
+        this(communication, marketplace, media, deals, evidences, events);
+        transactions = new TransactionTemplate(manager);
+    }
 
     public PaymentEvidenceCommandService(CommunicationContextFacade communication, MarketplaceContextFacade marketplace, MediaContextFacade media,
                                          DealRepository deals, PaymentEvidenceRepository evidences, ApplicationEventPublisher events) {
@@ -35,10 +47,26 @@ public class PaymentEvidenceCommandService {
     }
 
     /** A receipt of the agreed deal the request names; with {@code replacesId}, the correction of one the student attached before. */
-    @Transactional
     public UUID upload(UUID student, UUID conversationId, UUID dealId, UUID replacesId, PaymentDetails details, MultipartFile file) {
+        // Reject an inaccessible/closed agreement before writing storage, then check it again after the upload.
+        inTransaction(() -> { validateUpload(student, conversationId, dealId, replacesId); return null; });
+        var prepared = media.preparePaymentEvidence(student, file);
+        try {
+            return inTransaction(() -> {
+                var deal = validateUpload(student, conversationId, dealId, replacesId);
+                var conversation = communication.participants(student, conversationId);
+                var evidence = PaymentEvidence.attach(conversationId, deal.id(), student, media.attachPaymentEvidence(prepared), details, replacesId);
+                evidences.insert(evidence);
+                communication.recordActivity(conversationId);
+                var recipient = conversation.isBuyer(student) ? conversation.sellerId() : conversation.buyerId();
+                events.publishEvent(new NotificationRequested(recipient, "payment_evidence_sent", conversationId, deal.id(), student));
+                return evidence.id();
+            });
+        } catch (RuntimeException e) { media.discard(prepared); throw e; }
+    }
+
+    private pe.edu.upc.upcx.transactions.domain.model.aggregates.Deal validateUpload(UUID student, UUID conversationId, UUID dealId, UUID replacesId) {
         var conversation = communication.participants(student, conversationId);
-        // Match the deal steps' lock order so cancellation and upload cannot race.
         var listing = marketplace.lockForCoordination(conversation.listingId());
         var deal = deals.findNamedForUpdate(conversationId, dealId).orElseThrow(() -> DomainException.conflict("evidence.no_deal"));
         if (!deal.isAgreed()) throw DomainException.conflict("evidence.deal_not_agreed");
@@ -47,12 +75,11 @@ public class PaymentEvidenceCommandService {
             evidences.findForUpdate(replacesId).orElseThrow(() -> DomainException.invalid("evidence.replace_invalid"))
                 .ensureCorrectableBy(student, deal.id());
         }
-        var evidence = PaymentEvidence.attach(conversationId, deal.id(), student, media.storePaymentEvidence(student, file), details, replacesId);
-        evidences.insert(evidence);
-        communication.recordActivity(conversationId);
-        var recipient = conversation.isBuyer(student) ? conversation.sellerId() : conversation.buyerId();
-        events.publishEvent(new NotificationRequested(recipient, "payment_evidence_sent", conversationId, deal.id(), student));
-        return evidence.id();
+        return deal;
+    }
+
+    private <T> T inTransaction(Supplier<T> action) {
+        return transactions == null ? action.get() : transactions.execute(status -> action.get());
     }
 
     /** The other participant declares the money received, or disputes the receipt with an optional note. */

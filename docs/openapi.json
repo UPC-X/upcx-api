@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.9.0",
+    "version": "0.10.0",
     "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body. Every response carries X-Request-Id, the id the API writes on its log lines for that call; quote it when reporting a problem. /api/docs shows this document in the browser, read-only."
   },
   "servers": [
@@ -16,15 +16,42 @@
     }
   ],
   "tags": [
-    { "name": "Service", "description": "Public service metadata and this contract." },
-    { "name": "Access", "description": "Institutional sign-up, sign-in codes, password recovery and sessions." },
-    { "name": "Catalog", "description": "Listings, their photos, favorites and reports." },
-    { "name": "Profile", "description": "Own profile, public reputation and completed deals." },
-    { "name": "Conversations", "description": "One conversation per listing and buyer, with its messages." },
-    { "name": "Deals", "description": "Meetings arranged inside a conversation, from the proposal to the reviews." },
-    { "name": "Payment evidence", "description": "Optional receipts the participants declare; UPC-X does not verify payments." },
-    { "name": "Inbox and support", "description": "Notifications, unread counters and private support requests." },
-    { "name": "Safety", "description": "Blocks between students and reports about their conduct." }
+    {
+      "name": "Service",
+      "description": "Public service metadata and this contract."
+    },
+    {
+      "name": "Access",
+      "description": "Institutional sign-up, sign-in codes, password recovery and sessions."
+    },
+    {
+      "name": "Catalog",
+      "description": "Listings, their photos, favorites and reports."
+    },
+    {
+      "name": "Profile",
+      "description": "Own profile, public reputation and completed deals."
+    },
+    {
+      "name": "Conversations",
+      "description": "One conversation per listing and buyer, with its messages."
+    },
+    {
+      "name": "Deals",
+      "description": "Meetings arranged inside a conversation, from the proposal to the reviews."
+    },
+    {
+      "name": "Payment evidence",
+      "description": "Optional receipts the participants declare; UPC-X does not verify payments."
+    },
+    {
+      "name": "Inbox and support",
+      "description": "Notifications, unread counters and private support requests."
+    },
+    {
+      "name": "Safety",
+      "description": "Blocks between students and reports about their conduct."
+    }
   ],
   "security": [
     {
@@ -256,10 +283,17 @@
         "description": "Display labels for the stored values. The value is what clients send and what the database keeps.",
         "items": {
           "type": "object",
-          "required": ["value", "label"],
+          "required": [
+            "value",
+            "label"
+          ],
           "properties": {
-            "value": { "type": "string" },
-            "label": { "type": "string" }
+            "value": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
           }
         }
       },
@@ -297,14 +331,24 @@
               "type": "string"
             }
           },
-          "campus_options": { "$ref": "#/components/schemas/LabeledValues" },
-          "category_options": { "$ref": "#/components/schemas/LabeledValues" },
-          "condition_options": { "$ref": "#/components/schemas/LabeledValues" },
-          "type_options": { "$ref": "#/components/schemas/LabeledValues" },
+          "campus_options": {
+            "$ref": "#/components/schemas/LabeledValues"
+          },
+          "category_options": {
+            "$ref": "#/components/schemas/LabeledValues"
+          },
+          "condition_options": {
+            "$ref": "#/components/schemas/LabeledValues"
+          },
+          "type_options": {
+            "$ref": "#/components/schemas/LabeledValues"
+          },
           "suggested_meeting_point_options": {
             "type": "object",
             "description": "Suggested points by campus with localized labels and stable stored values.",
-            "additionalProperties": { "$ref": "#/components/schemas/LabeledValues" }
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LabeledValues"
+            }
           },
           "suggested_meeting_points": {
             "type": "object",
@@ -536,13 +580,17 @@
       "MobileSession": {
         "type": "object",
         "required": [
-          "token"
+          "token",
+          "student"
         ],
         "properties": {
           "token": {
             "type": "string",
             "minLength": 1,
             "description": "Opaque token; keep it in the device's secure storage. Using it renews it for 30 days."
+          },
+          "student": {
+            "$ref": "#/components/schemas/AuthProfile"
           }
         },
         "additionalProperties": false
@@ -550,13 +598,13 @@
       "LoginResponse": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/MessageResponse"
+            "$ref": "#/components/schemas/WebSession"
           },
           {
             "$ref": "#/components/schemas/MobileSession"
           }
         ],
-        "description": "With X-UPCX-Client=web it returns message and Set-Cookie; with mobile it returns token."
+        "description": "Web returns message, student and Set-Cookie; mobile returns token and student. The profile avoids a second round trip."
       },
       "AuthProfile": {
         "type": "object",
@@ -1703,6 +1751,10 @@
           "blocked_by_me": {
             "type": "boolean",
             "description": "True when the signed-in student blocked the counterpart."
+          },
+          "listing_photo_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -2485,6 +2537,22 @@
             "format": "date-time"
           }
         }
+      },
+      "WebSession": {
+        "type": "object",
+        "required": [
+          "message",
+          "student"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "student": {
+            "$ref": "#/components/schemas/AuthProfile"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "parameters": {
@@ -2615,7 +2683,9 @@
         "summary": "Register an account and send a code",
         "description": "Emails a code. The name and password stay in this challenge and apply only when it is completed. An unverified account can register again (one code per minute and five per day; each connection can make 30 requests per hour across register, resend and forgot); 409 only when the account is already verified.",
         "operationId": "post_auth_register",
-        "tags": ["Access"],
+        "tags": [
+          "Access"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -2664,9 +2734,11 @@
     "/auth/login": {
       "post": {
         "summary": "Sign in on web or mobile",
-        "description": "Sends no email. A mobile session stays open until 30 days pass without using it; a web session lasts 12 hours.",
+        "description": "Sends no email. A mobile session stays open until 30 days pass without using it; a web session lasts 12 hours. Includes the current student profile and terms state.",
         "operationId": "post_auth_login",
-        "tags": ["Access"],
+        "tags": [
+          "Access"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -2722,7 +2794,9 @@
         "summary": "Verify the institutional email",
         "description": "When the challenge is the sign-up one, applies its name and password. With a code resent without that challenge, the account is verified without a password: set one through recovery.",
         "operationId": "post_auth_verify",
-        "tags": ["Access"],
+        "tags": [
+          "Access"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -2766,7 +2840,9 @@
       "post": {
         "summary": "Resend the verification code",
         "operationId": "post_auth_resend",
-        "tags": ["Access"],
+        "tags": [
+          "Access"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -2814,7 +2890,9 @@
         "summary": "Request a recovery code",
         "description": "Also lets an account without a password create one. Saving the new password closes every session of the account. An account gets one code per minute and five per day; each connection can make 30 requests per hour across register, resend and forgot.",
         "operationId": "post_auth_forgot",
-        "tags": ["Access"],
+        "tags": [
+          "Access"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -2862,7 +2940,9 @@
         "summary": "Reset the password and revoke sessions",
         "description": "The code proves the email is yours: an unverified account is verified as well.",
         "operationId": "post_auth_reset",
-        "tags": ["Access"],
+        "tags": [
+          "Access"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -2906,7 +2986,9 @@
       "get": {
         "summary": "Get the signed-in account",
         "operationId": "get_auth_me",
-        "tags": ["Access"],
+        "tags": [
+          "Access"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -2932,7 +3014,9 @@
       "post": {
         "summary": "Revoke the received session",
         "operationId": "post_auth_logout",
-        "tags": ["Access"],
+        "tags": [
+          "Access"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -2969,7 +3053,9 @@
       "get": {
         "summary": "Get catalogs and suggested meeting points",
         "operationId": "get_meta",
-        "tags": ["Service"],
+        "tags": [
+          "Service"
+        ],
         "description": "Public. Meeting points are form shortcuts, not official places.",
         "responses": {
           "200": {
@@ -2991,7 +3077,9 @@
       "get": {
         "summary": "Search listings that are not withdrawn",
         "operationId": "get_listings",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3137,7 +3225,9 @@
       "post": {
         "summary": "Publish a listing with your own image",
         "operationId": "post_listings",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "description": "Requires the current terms: 403 terms.acceptance_required until they are accepted.",
         "responses": {
           "200": {
@@ -3184,7 +3274,9 @@
       "get": {
         "summary": "Get a listing's detail",
         "operationId": "get_listing",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3216,7 +3308,9 @@
       "put": {
         "summary": "Edit your own available listing",
         "operationId": "put_listing",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3267,7 +3361,9 @@
       "delete": {
         "summary": "Withdraw your own listing",
         "operationId": "delete_listing",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3307,7 +3403,9 @@
       "put": {
         "summary": "Change your own listing's status",
         "operationId": "put_listing_status",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3360,7 +3458,9 @@
       "get": {
         "summary": "List your own listings",
         "operationId": "get_my_listings",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3425,7 +3525,9 @@
       "get": {
         "summary": "List your favorites",
         "operationId": "get_my_favorites",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3474,7 +3576,9 @@
       "put": {
         "summary": "Save a listing to favorites",
         "operationId": "put_my_favorite",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3512,7 +3616,9 @@
       "delete": {
         "summary": "Remove a listing from favorites",
         "operationId": "delete_my_favorite",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3546,7 +3652,9 @@
       "get": {
         "summary": "History of completed deals",
         "operationId": "get_me_history",
-        "tags": ["Profile"],
+        "tags": [
+          "Profile"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3600,7 +3708,9 @@
       "put": {
         "summary": "Edit your profile",
         "operationId": "put_me_profile",
-        "tags": ["Profile"],
+        "tags": [
+          "Profile"
+        ],
         "description": "Updates name, campus, major, term, language and payment phone. The email cannot be edited.",
         "responses": {
           "200": {
@@ -3644,7 +3754,9 @@
       "get": {
         "summary": "Get a student's profile and reputation",
         "operationId": "get_student_profile",
-        "tags": ["Profile"],
+        "tags": [
+          "Profile"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3687,7 +3799,9 @@
       "post": {
         "summary": "Open a conversation with the seller",
         "operationId": "post_listings_id_contact",
-        "tags": ["Conversations"],
+        "tags": [
+          "Conversations"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3730,7 +3844,9 @@
       "get": {
         "summary": "List your conversations by recent activity",
         "operationId": "get_conversations",
-        "tags": ["Conversations"],
+        "tags": [
+          "Conversations"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3798,7 +3914,9 @@
       "get": {
         "summary": "Get messages, deals and reviews",
         "operationId": "get_conversations_id",
-        "tags": ["Conversations"],
+        "tags": [
+          "Conversations"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3807,6 +3925,14 @@
                 "schema": {
                   "$ref": "#/components/schemas/ConversationDetail"
                 }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Private weak validator for include_messages=false. Includes listing, names, block state and conversation activity."
               }
             }
           },
@@ -3821,6 +3947,9 @@
           },
           "400": {
             "$ref": "#/components/responses/Error400"
+          },
+          "304": {
+            "description": "Unchanged authorized conversation metadata; fetch incremental messages only after a changed 200 response."
           }
         },
         "parameters": [
@@ -3836,6 +3965,14 @@
               "default": true
             },
             "description": "false keeps the metadata, deals and reviews and returns an empty messages list for incremental polling."
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Validator from a previous include_messages=false response; participant authorization is always checked."
           }
         ],
         "description": "Participants only. Returns up to the latest 200 messages in chronological order, the current deal or null, and the conversation's deal history. include_messages=false returns messages: [] without downloading the chat history."
@@ -3845,7 +3982,9 @@
       "post": {
         "summary": "Mark a conversation as read",
         "operationId": "post_conversation_read",
-        "tags": ["Conversations"],
+        "tags": [
+          "Conversations"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -3882,14 +4021,23 @@
       "post": {
         "summary": "Send a message as a participant",
         "operationId": "post_conversations_id_messages",
-        "tags": ["Conversations"],
+        "tags": [
+          "Conversations"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConversationDetail"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConversationDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MessageRecord"
+                    }
+                  ]
                 }
               }
             }
@@ -3919,6 +4067,19 @@
           },
           {
             "$ref": "#/components/parameters/Client"
+          },
+          {
+            "in": "query",
+            "name": "return",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "conversation",
+                "message"
+              ],
+              "default": "conversation"
+            },
+            "description": "message returns only the newly delivered message (or the original idempotent delivery). Default preserves the full conversation response."
           }
         ],
         "requestBody": {
@@ -3936,7 +4097,9 @@
       "get": {
         "summary": "Get new messages in your conversation",
         "operationId": "get_conversations_id_messages",
-        "tags": ["Conversations"],
+        "tags": [
+          "Conversations"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -3989,7 +4152,9 @@
       "post": {
         "summary": "Propose a future meeting at the listing's campus",
         "operationId": "post_conversations_id_deal",
-        "tags": ["Deals"],
+        "tags": [
+          "Deals"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4040,7 +4205,9 @@
       "put": {
         "summary": "Reschedule the meeting and ask the counterpart to accept again",
         "operationId": "put_conversations_id_deal",
-        "tags": ["Deals"],
+        "tags": [
+          "Deals"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4093,7 +4260,9 @@
       "post": {
         "summary": "Accept the meeting and reserve when both accept",
         "operationId": "post_conversations_id_deal_accept",
-        "tags": ["Deals"],
+        "tags": [
+          "Deals"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4147,7 +4316,9 @@
       "post": {
         "summary": "Confirm your delivery and close when both confirm",
         "operationId": "post_conversations_id_deal_confirm",
-        "tags": ["Deals"],
+        "tags": [
+          "Deals"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4201,7 +4372,9 @@
       "post": {
         "summary": "Cancel a deal with an optional reason and release the reservation when it holds one",
         "operationId": "post_conversations_id_deal_cancel",
-        "tags": ["Deals"],
+        "tags": [
+          "Deals"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4255,7 +4428,9 @@
       "post": {
         "summary": "Declare that the counterpart did not show up",
         "operationId": "post_conversations_id_deal_no_show",
-        "tags": ["Deals"],
+        "tags": [
+          "Deals"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4309,7 +4484,9 @@
       "post": {
         "summary": "Review a completed deal",
         "operationId": "post_conversations_id_reviews",
-        "tags": ["Deals"],
+        "tags": [
+          "Deals"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4362,7 +4539,9 @@
       "post": {
         "summary": "Upload a public listing image",
         "operationId": "post_images",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4388,6 +4567,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
           }
         },
         "parameters": [
@@ -4395,7 +4577,7 @@
             "$ref": "#/components/parameters/Client"
           }
         ],
-        "description": "Valid JPEG/PNG up to 5 MB and 20 megapixels; re-encoded as PNG without metadata.",
+        "description": "JPEG/PNG up to 5 MB per file and 20 megapixels. Metadata is stripped without rasterizing. Optional thumb: JPEG/PNG at most 480 px per side; when supplied, full must be at most 1600 px per side. Legacy file-only uploads keep the 20 MP limit and reuse the full bytes as thumb. New immutable variants keep the original image media type. Uploads unattached after 24 hours are removed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4407,6 +4589,10 @@
                 ],
                 "properties": {
                   "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "thumb": {
                     "type": "string",
                     "format": "binary"
                   }
@@ -4421,12 +4607,20 @@
       "get": {
         "summary": "Download a public listing image",
         "operationId": "get_images_id",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "responses": {
           "200": {
-            "description": "PNG image",
+            "description": "Sanitized JPEG or PNG image",
             "content": {
               "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -4458,11 +4652,43 @@
           },
           "503": {
             "$ref": "#/components/responses/Error503"
+          },
+          "302": {
+            "description": "Only with a configured media CDN. Public listing variant, answered before any database read, so a client may keep it for a day. Payment evidence is never stored in that bucket: any other identifier ends in a 404 from the CDN.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "public, max-age=86400"
+                  ]
+                }
+              }
+            }
           }
         },
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
+          },
+          {
+            "in": "query",
+            "name": "variant",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "full",
+                "thumb"
+              ],
+              "default": "full"
+            },
+            "description": "Full image or thumbnail; old uploads use their full image for both."
           }
         ],
         "security": []
@@ -4472,7 +4698,9 @@
       "get": {
         "summary": "Get a conversation's private evidence",
         "operationId": "get_conversations_id_payment_evidences",
-        "tags": ["Payment evidence"],
+        "tags": [
+          "Payment evidence"
+        ],
         "description": "Participants only, also after closing or cancelling. Returns the receipts of every deal in the conversation, oldest first; a correction keeps the receipt it replaces.",
         "parameters": [
           {
@@ -4518,7 +4746,9 @@
       "post": {
         "summary": "Attach an optional receipt to an agreed deal",
         "operationId": "post_conversations_id_payment_evidences",
-        "tags": ["Payment evidence"],
+        "tags": [
+          "Payment evidence"
+        ],
         "description": "Participants of an agreed deal only; on a single-unit listing, the deal must still hold its reservation. JPEG/PNG up to 5 MB and 20 megapixels; re-encoded without metadata. method, amount and reference are declared by the uploader and validated before the file is stored. It changes neither the deal, the reservation nor the confirmations. Per-student receipt budget: 10 requests in 10 minutes by default, shared between uploads and answers.",
         "parameters": [
           {
@@ -4629,7 +4859,9 @@
       "get": {
         "summary": "Download an evidence image as a participant",
         "operationId": "get_payment_evidences_id_image",
-        "tags": ["Payment evidence"],
+        "tags": [
+          "Payment evidence"
+        ],
         "description": "Requires the buyer's or seller's session. The same image is not reachable through /images/{image_id}.",
         "parameters": [
           {
@@ -4638,9 +4870,15 @@
         ],
         "responses": {
           "200": {
-            "description": "Private PNG image",
+            "description": "Private sanitized JPEG or PNG; never stored in the public bucket.",
             "content": {
               "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -4685,7 +4923,9 @@
       "post": {
         "summary": "Declare the receipt's payment received",
         "operationId": "post_payment_evidences_id_received",
-        "tags": ["Payment evidence"],
+        "tags": [
+          "Payment evidence"
+        ],
         "description": "Only the uploader's counterpart, once, while it is sent and was not corrected. It is the student's declaration: UPC-X does not verify payments.",
         "parameters": [
           {
@@ -4742,7 +4982,9 @@
       "post": {
         "summary": "Flag a discrepancy in the receipt",
         "operationId": "post_payment_evidences_id_disputed",
-        "tags": ["Payment evidence"],
+        "tags": [
+          "Payment evidence"
+        ],
         "description": "Only the uploader's counterpart, once, while it is sent and was not corrected. The payer can upload a correction with replacesId.",
         "parameters": [
           {
@@ -4809,7 +5051,9 @@
       "get": {
         "summary": "Download the API's OpenAPI contract",
         "operationId": "get_openapi_document",
-        "tags": ["Service"],
+        "tags": [
+          "Service"
+        ],
         "security": [],
         "responses": {
           "200": {
@@ -4832,7 +5076,9 @@
       "get": {
         "summary": "List your notifications",
         "operationId": "get_my_notifications",
-        "tags": ["Inbox and support"],
+        "tags": [
+          "Inbox and support"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -4891,7 +5137,9 @@
       "post": {
         "summary": "Mark your notifications as read",
         "operationId": "read_my_notifications",
-        "tags": ["Inbox and support"],
+        "tags": [
+          "Inbox and support"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Client"
@@ -4935,7 +5183,9 @@
       "get": {
         "summary": "Get exact notification and chat counters",
         "operationId": "get_my_summary",
-        "tags": ["Inbox and support"],
+        "tags": [
+          "Inbox and support"
+        ],
         "responses": {
           "200": {
             "description": "Operation completed",
@@ -4960,7 +5210,9 @@
       "post": {
         "summary": "Report another student's listing for review",
         "operationId": "report_listing",
-        "tags": ["Catalog"],
+        "tags": [
+          "Catalog"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -5016,7 +5268,9 @@
       "post": {
         "summary": "Send a private support request",
         "operationId": "create_support_ticket",
-        "tags": ["Inbox and support"],
+        "tags": [
+          "Inbox and support"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Client"
@@ -5118,7 +5372,9 @@
       "get": {
         "summary": "List your support requests",
         "operationId": "get_my_support_tickets",
-        "tags": ["Inbox and support"],
+        "tags": [
+          "Inbox and support"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -5173,7 +5429,9 @@
       "post": {
         "summary": "Block a student",
         "operationId": "block_student",
-        "tags": ["Safety"],
+        "tags": [
+          "Safety"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -5211,7 +5469,9 @@
       "delete": {
         "summary": "Unblock a student",
         "operationId": "unblock_student",
-        "tags": ["Safety"],
+        "tags": [
+          "Safety"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"
@@ -5245,7 +5505,9 @@
       "get": {
         "summary": "List the students you blocked",
         "operationId": "get_my_blocks",
-        "tags": ["Safety"],
+        "tags": [
+          "Safety"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Limit"
@@ -5300,7 +5562,9 @@
       "post": {
         "summary": "Accept the current terms of use",
         "operationId": "accept_terms",
-        "tags": ["Profile"],
+        "tags": [
+          "Profile"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Client"
@@ -5347,7 +5611,9 @@
       "post": {
         "summary": "Request the code that confirms deleting your account",
         "operationId": "request_account_deletion_code",
-        "tags": ["Profile"],
+        "tags": [
+          "Profile"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Client"
@@ -5387,7 +5653,9 @@
       "post": {
         "summary": "Delete your account with the emailed code",
         "operationId": "delete_account",
-        "tags": ["Profile"],
+        "tags": [
+          "Profile"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Client"
@@ -5434,7 +5702,9 @@
       "post": {
         "summary": "Report a student's conduct for review",
         "operationId": "report_student",
-        "tags": ["Safety"],
+        "tags": [
+          "Safety"
+        ],
         "parameters": [
           {
             "$ref": "#/components/parameters/Id"

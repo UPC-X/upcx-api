@@ -30,10 +30,11 @@ public class SecurityConfiguration {
         var cors = new CorsConfiguration();
         // Comma-separated exact origins; local development accepts both loopback spellings.
         cors.setAllowedOrigins(origins);
-        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-UPCX-Client"));
+        cors.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-UPCX-Client", "If-None-Match"));
+        cors.setMaxAge(86400L);
         cors.setAllowCredentials(true);
-        cors.setExposedHeaders(List.of("X-Total-Count", "X-Request-Id", "Retry-After"));
+        cors.setExposedHeaders(List.of("X-Total-Count", "X-Request-Id", "Retry-After", "ETag"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
         // Sessions are opaque tokens checked by the IAM context, so Spring Security only applies the filters.

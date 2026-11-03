@@ -22,9 +22,14 @@ public class ConversationQueryRepository {
         return JdbcRows.single(db, "SELECT * FROM conversations WHERE listing_id=? AND buyer_id=?", listingId, buyerId);
     }
 
-    /** The conversation with its listing and both names, as the top of the detail shows it. */
-    public Map<String,Object> header(UUID id) {
-        return JdbcRows.single(db, "SELECT c.*,l.seller_id,l.title,l.campus,l.price,l.status AS listing_status,l.continuous,s.name AS seller_name,b.name AS buyer_name FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id WHERE c.id=?", id);
+    /** The conversation with its listing and both names. Every mutable field and block state feed the polling validator, in one round trip. */
+    public Map<String,Object> header(UUID id, UUID viewer) {
+        return JdbcRows.single(db, "SELECT c.*,l.seller_id,l.title,l.campus,l.price,l.status AS listing_status,l.continuous,"
+            + " l.image_id AS listing_photo_id,s.name AS seller_name,b.name AS buyer_name,"
+            + " (s.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL OR EXISTS (SELECT 1 FROM student_blocks x WHERE"
+            + " (x.blocker_id=c.buyer_id AND x.blocked_id=l.seller_id) OR (x.blocker_id=l.seller_id AND x.blocked_id=c.buyer_id))) AS contact_closed,"
+            + " EXISTS (SELECT 1 FROM student_blocks x WHERE x.blocker_id=? AND x.blocked_id IN (c.buyer_id,l.seller_id)) AS blocked_by_me"
+            + " FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id WHERE c.id=?", viewer, id);
     }
 
     /** The latest 200 messages, oldest first. */

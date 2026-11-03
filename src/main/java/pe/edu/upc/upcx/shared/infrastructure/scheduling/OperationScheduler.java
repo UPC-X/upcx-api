@@ -1,28 +1,32 @@
 package pe.edu.upc.upcx.shared.infrastructure.scheduling;
 
 import java.util.List;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs every context's housekeeping at start-up and every six hours. Render Free sleeps, so the start-up run catches
- * up on what was missed. A failing task is logged and never stops the other tasks or the start-up.
+ * Catches up five minutes after startup, then every six hours on the scheduling thread.
+ * Providers keep housekeeping dependencies out of a lazy application's startup path.
  */
 @Component
+@Lazy(false)
 public class OperationScheduler {
     private static final Logger log = LoggerFactory.getLogger(OperationScheduler.class);
-    private final List<MaintenanceTask> tasks;
+    private final Supplier<List<MaintenanceTask>> tasks;
 
-    public OperationScheduler(List<MaintenanceTask> tasks) { this.tasks = List.copyOf(tasks); }
+    @Autowired
+    public OperationScheduler(ObjectProvider<MaintenanceTask> tasks) { this.tasks = () -> tasks.orderedStream().toList(); }
+    public OperationScheduler(List<MaintenanceTask> tasks) { var copy = List.copyOf(tasks); this.tasks = () -> copy; }
 
-    @Scheduled(cron = "0 15 */6 * * *")
-    @EventListener(ApplicationReadyEvent.class)
+    @Scheduled(initialDelayString = "${upcx.maintenance.initial-delay:5m}", fixedDelayString = "${upcx.maintenance.interval:6h}")
     public void catchUp() {
-        for (var task : tasks) {
+        for (var task : tasks.get()) {
             try {
                 task.run();
             } catch (RuntimeException e) {

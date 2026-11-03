@@ -31,13 +31,14 @@ class ImageServiceTests {
 
     private static MockMultipartFile file(byte[] bytes) { return new MockMultipartFile("file", "photo.png", "image/png", bytes); }
 
-    @Test void acceptsActualJpegAndWritesFreshPngDespiteFilenameAndDeclaredType() throws Exception {
+    @Test void acceptsActualJpegWithoutRasterEncodingDespiteFilenameAndDeclaredType() throws Exception {
         var original = encoded("jpeg");
         var image = new MockMultipartFile("file", "misleading.txt", "application/octet-stream", original);
         var normalized = ImageService.normalize(image);
         try {
-            byte[] png = Files.readAllBytes(normalized);
-            assertArrayEquals(new byte[]{(byte)137,80,78,71,13,10,26,10}, Arrays.copyOf(png,8));
+            byte[] jpeg = Files.readAllBytes(normalized);
+            assertArrayEquals(new byte[]{(byte)255,(byte)216}, Arrays.copyOf(jpeg,2));
+            assertTrue(jpeg.length <= original.length);
             assertEquals(1, ImageIO.read(normalized.toFile()).getWidth());
         } finally { Files.deleteIfExists(normalized); }
     }

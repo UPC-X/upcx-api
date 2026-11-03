@@ -72,6 +72,6 @@ public class PaymentEvidenceController {
     @GetMapping("/payment-evidences/{id}/image")
     ResponseEntity<InputStreamResource> image(HttpServletRequest req, @PathVariable UUID id) {
         var receipt = queries.content(iam.currentStudentId(req), id);
-        return ImageResponses.png(receipt.stream(), receipt.length(), true);
+        return ImageResponses.image(receipt.stream(), receipt.length(), receipt.contentType(), true);
     }
 }

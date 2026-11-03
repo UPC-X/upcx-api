@@ -45,6 +45,10 @@ public class ConversationRepository {
             .params(message.id(), message.conversationId(), message.senderId(), message.content(), message.clientId()).update();
     }
 
+    public java.util.Map<String,Object> message(UUID id) {
+        return db.sql("SELECT * FROM messages WHERE id=?").param(id).query().singleRow();
+    }
+
     public void markRead(UUID id, UUID student) {
         db.sql("INSERT INTO conversation_reads(conversation_id,student_id,read_at) VALUES (?,?,clock_timestamp()) ON CONFLICT (conversation_id,student_id) DO UPDATE SET read_at=excluded.read_at")
             .params(id, student).update();
