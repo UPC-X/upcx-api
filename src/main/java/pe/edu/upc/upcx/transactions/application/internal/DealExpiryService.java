@@ -62,6 +62,7 @@ public class DealExpiryService {
         if (deal == null || !deal.expire(Instant.now(), graceTime)) return false;
         deals.save(deal);
         marketplace.release(conversation.listingId(), deal.id());
+        communication.recordActivity(conversation.id());
         for (var recipient : List.of(conversation.buyerId(), conversation.sellerId())) {
             events.publishEvent(new NotificationRequested(recipient, "deal_expired", conversation.id(), deal.id(), null));
         }
