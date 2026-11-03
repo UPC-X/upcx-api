@@ -4,7 +4,7 @@ import base64, concurrent.futures, datetime, http.cookiejar, json, os, re, time,
 API=os.getenv('API_URL','http://localhost:8080')
 MAIL=os.getenv('MAILPIT_URL','http://localhost:8025')
 PASSWORD='Synthetic-test-password-2026!'
-PNG=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6xkAAAAASUVORK5CYII=')
+PNG=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC')
 class Client:
  def __init__(self,kind='mobile'):
   self.kind=kind;self.token=None;self.opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
