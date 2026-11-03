@@ -77,3 +77,7 @@ Validar registro con el código del log (Render → `upcx-staging` → Logs, `Co
 Producción sigue desplegando API y web separadas por sus SHA del mismo candidato. La aceptación de staging no prueba por sí sola DNS/CORS/cookies entre los hosts productivos; verificar esa configuración durante su entrega. UI/UX queda para la fase final indicada por el titular.
 
 Referencias: [Render Free](https://render.com/docs/free), [secretos Docker](https://render.com/docs/docker-secrets), [Blueprints](https://render.com/docs/blueprint-spec), [R2 precios](https://developers.cloudflare.com/r2/pricing/). El procedimiento general, distribución y recuperación están en [release-runbook.md](release-runbook.md).
+
+## Corte de eficiencia pendiente de adoptar
+
+El código 0.10.0 no acredita cambios cloud ni una nueva QA. Preservar la instalación QA (9) hasta terminar su revisión y recibir el OK de Luis. Antes de activar medios públicos seguir la migración y el orden de configuración de [release-runbook.md](release-runbook.md): bucket staging privado para comprobantes, bucket staging público distinto para fotos, credenciales limitadas y purga de caché al eliminar una cuenta. Los clientes no activan URL directa hasta migrar las fotos antiguas. El runtime mantiene la misma JVM extraída/CDS para producción y staging; el entrenamiento del build no solicita base, R2 ni correo. Los gates del experimento nativo siguen pendientes según [native-evaluation.md](native-evaluation.md).
