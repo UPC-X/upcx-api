@@ -61,4 +61,19 @@ La extracción y CDS siguen la [documentación de Spring](https://docs.spring.io
 
 Antes de desplegar: finalizar QA (9) y recibir el OK de Luis; comprobar CI de cada SHA exacto. Antes de la URL directa de fotos: DNS, buckets y credenciales, ventana de mantenimiento, migrar todas las fotos (incluidas claves nuevas todavía privadas), reiniciar la API con bucket público y después activar `mediaBase`/`MEDIA_URL` en clientes. Los comprobantes permanecen privados. Ver [runbook](release-runbook.md).
 
-Pendientes externos: trasladar y verificar DNS y correo, crear dominios de medios y buckets separados, activar purga y monitor con horario y presupuesto, medir CDN HIT, despertar real y teléfono contra Render. Máximo dos envíos Firebase durante el plan. Ni el presupuesto de horas ni las metas se consideran satisfechos sin medirlos.
+## Resultados en staging
+
+3 de noviembre de 2026, Render Free y Neon, con datos sintéticos. Candidato en 11 min frente a 27.
+
+| Medida | Resultado | Meta |
+|---|---:|---:|
+| Despertar tras 21 min sin tráfico, una medición | 94,38 s (antes 124 s) | Menos de 50 s: **no cumple** |
+| Login con cuenta inexistente, servidor despierto | 0,65–0,95 s | Menos de 1,5 s |
+| Primer login tras despertar, cuenta inexistente | 2,65 s | Sin meta propia |
+| Foto por `media-staging` | `MISS` y luego `HIT`, `immutable` | `HIT` |
+
+Se migraron 18 fotos (36 variantes) y ningún comprobante quedó en el bucket público. Las claves sin extensión requieren una regla de caché en Cloudflare, y `curl -I` no sirve para comprobarla: responde `DYNAMIC`. Guardar variables y reanudar el servicio en Render no las aplicó; hubo que volver a desplegar el candidato. Sin probar: purga al eliminar una cuenta y producción.
+
+En un teléfono con la QA (10), el catálogo abrió desde disco en modo avión real. El botón Publicar se usó en dos publicaciones, sin cronometrar.
+
+Pendientes: revisión de los verificadores, purga real y migración de producción. Ni el presupuesto de horas ni las metas se consideran satisfechos sin medirlos.
