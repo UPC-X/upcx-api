@@ -65,6 +65,11 @@ public class ChallengeRepository {
         db.sql("UPDATE challenges SET used = true WHERE student_id = ? AND NOT used").param(studentId).update();
     }
 
+    /** A code that never reached its mailbox must not count against the student's limits. */
+    public void delete(UUID id) {
+        db.sql("DELETE FROM challenges WHERE id = ?").param(id).update();
+    }
+
     public void deleteAllFor(UUID studentId) {
         db.sql("DELETE FROM challenges WHERE student_id = ?").param(studentId).update();
     }

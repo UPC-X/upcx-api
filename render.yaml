@@ -18,7 +18,7 @@ services:
       - key: MAIL_FROM
         value: no-reply@notifications.upcx.tech
       - key: JAVA_TOOL_OPTIONS
-        value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+        value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -XX:TieredStopAtLevel=1 -Xss512k -Dspring.main.lazy-initialization=true
       - key: DB_URL
         sync: false
       - key: DB_USER

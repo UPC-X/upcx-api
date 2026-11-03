@@ -25,6 +25,10 @@ public class StudentRepository {
         return db.sql("SELECT * FROM students WHERE email = ? FOR UPDATE").param(email).query(Student.class).optional();
     }
 
+    public Optional<Student> findByEmail(String email) {
+        return db.sql("SELECT * FROM students WHERE email = ?").param(email).query(Student.class).optional();
+    }
+
     /** Serializes the first registration of an address, which has no row to lock yet. */
     public void lockEmail(String email) {
         db.sql("SELECT pg_advisory_xact_lock(hashtext(?))").param(email).query().singleRow();

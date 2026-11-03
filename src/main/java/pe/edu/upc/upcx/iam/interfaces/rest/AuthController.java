@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.Map;
+import java.util.HashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,9 +46,17 @@ public class AuthController {
         auth.verify(r.challengeId(), r.code(), ChallengePurpose.RESET, r.password()); return messages.body("auth.password_updated");
     }
     @PostMapping("/login") Map<?,?> login(@Valid @RequestBody CredentialsResource r, HttpServletRequest req, HttpServletResponse res) {
-        if ("mobile".equals(req.getHeader("X-UPCX-Client"))) return Map.of("token", auth.login(r.email(), r.password(), true));
-        res.addHeader("Set-Cookie", cookie(auth.login(r.email(), r.password()), 43200));
-        return messages.body("auth.signed_in");
+        boolean mobile = "mobile".equals(req.getHeader("X-UPCX-Client"));
+        var token = auth.login(r.email(), r.password(), mobile);
+        var student = auth.current(token);
+        var result = new HashMap<String,Object>();
+        if (mobile) result.put("token", token);
+        else {
+            res.addHeader("Set-Cookie", cookie(token, 43200));
+            messages.body("auth.signed_in").forEach((key, value) -> result.put(key.toString(), value));
+        }
+        result.put("student", StudentProfileAssembler.toResource(student, terms.accepted(student.id())));
+        return result;
     }
     @GetMapping("/me") Map<?,?> me(HttpServletRequest req) {
         var student = auth.current(SessionCredentials.token(req));
