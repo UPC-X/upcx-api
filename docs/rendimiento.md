@@ -69,6 +69,7 @@ El orden para desplegar y para activar la URL directa de fotos está en el [runb
 |---|---:|---:|
 | Despertar tras 21 min sin tráfico, sin las opciones de la JVM | 94,38 s (antes 124 s) | Menos de 50 s: no cumple |
 | Despertar tras 23 min sin tráfico, con las opciones de la JVM, una medición | 36,35 s | Menos de 50 s: cumple |
+| Despertar tras 16 min sin tráfico, abriendo la app, una medición | Spring a 36,3 s; respuesta en la app antes de 40,5 s | Menos de 50 s: cumple |
 | Login con cuenta inexistente, servidor despierto | 0,65–0,95 s | Menos de 1,5 s |
 | Primer login tras despertar, cuenta inexistente | 2,23 s (antes 2,65 s) | Sin meta propia |
 | Foto por `media-staging` | `MISS` y luego `HIT`, `immutable` | `HIT` |
@@ -76,6 +77,12 @@ El orden para desplegar y para activar la URL directa de fotos está en el [runb
 Se migraron 18 fotos (36 variantes) y ningún comprobante quedó en el bucket público. Las claves sin extensión requieren una regla de caché en Cloudflare, y `curl -I` no sirve para comprobarla: responde `DYNAMIC`. Guardar variables y reanudar el servicio en Render no las aplicó; hubo que volver a desplegar el candidato. Sin probar: purga al eliminar una cuenta.
 
 En un teléfono con la QA (10), el catálogo abrió desde disco en modo avión real. El botón Publicar se usó en dos publicaciones, sin cronometrar.
+
+**Recorrido final, 4 de noviembre, en ese teléfono con la compilación privada QA (12):** se guardó un aviso, se cerró la app y se abrió 16 minutos después, con el servidor ya apagado según el registro de Render. Arranque en frío de 166 ms. El catálogo con sus fotos estaba en una captura terminada 1,39 s después de abrir, y el aviso de despertar en otra terminada a los 5,3 s. Un aviso que no se había abierto mostró sus datos y su foto mientras la API despertaba. El aviso guardado aparece sin marcar hasta que responde la API, porque esa copia es anterior al cambio.
+
+Con la QA (11), tras pausar un aviso y cambiar de idioma, esa apertura había mostrado tarjetas vacías: un cambio confirmado borraba la copia del catálogo y volver al español no la creaba de nuevo. Lo corrige [upcx-mobile#34](https://github.com/UPC-X/upcx-mobile/pull/34). Es una sola medición en un teléfono; no se repitió con TalkBack ni en modo avión.
+
+La QA (13), enviada a los verificadores el 4 de noviembre (run 41783257956), es esa misma app, `ba5c94a`, del candidato 41774441986, desplegado en staging (41775567647). Producción sigue con el candidato 41755710498: entre ambos, API y web solo cambian en documentación y flujos de CI.
 
 **Por qué mejoró el despertar:** los servicios de Render ya existían y conservaban una versión anterior de `JAVA_TOOL_OPTIONS`, sin `TieredStopAtLevel=1`, `Xss512k` ni inicialización diferida. Los archivos `deploy/*.yaml` no se aplican solos a un servicio creado. Con las opciones, Spring pasó de unos 60 s a 26,5 s en el despertar de staging y a 27,6 s en el despliegue de producción. Es una sola medición de despertar: la CPU compartida de Render puede variar.
 
