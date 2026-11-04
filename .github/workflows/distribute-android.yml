@@ -98,6 +98,7 @@ jobs:
           UPCX_KEY_ALIAS: ${{ secrets.QA_UPCX_KEY_ALIAS }}
           UPCX_KEY_PASSWORD: ${{ secrets.QA_UPCX_KEY_PASSWORD }}
           QA_API_ORIGIN: ${{ vars.QA_API_ORIGIN }}
+          QA_MEDIA_URL: ${{ vars.QA_MEDIA_URL }}
         run: |
           python3 - <<'PY'
           import os
@@ -105,9 +106,11 @@ jobs:
           staged = json.load(open('../evidence/staging/receipt.json'))
           if os.environ.get('QA_API_ORIGIN') != staged['origin']:
               raise SystemExit('QA API origin must equal the verified staging receipt origin')
+          if not os.environ.get('QA_MEDIA_URL', '').startswith('https://'):
+              raise SystemExit('Configure QA_MEDIA_URL: without it every photo waits for the API to wake')
           PY
           flutter pub get
-          flutter build apk --release --flavor qa --build-number="$GITHUB_RUN_NUMBER" --dart-define="API_URL=$QA_API_ORIGIN"
+          flutter build apk --release --flavor qa --build-number="$GITHUB_RUN_NUMBER" --dart-define="API_URL=$QA_API_ORIGIN" --dart-define="MEDIA_URL=$QA_MEDIA_URL"
       - name: Install pinned Firebase CLI before acquiring short-lived credentials
         run: npm install --global firebase-tools@15.34.1
       - name: Authenticate Firebase through short-lived workload identity

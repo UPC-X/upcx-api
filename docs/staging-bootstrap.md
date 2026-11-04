@@ -64,6 +64,7 @@ Render asignará el hostname HTTPS gratuito. No deducirlo del nombre del servici
 
 - `STAGING_RENDER_SERVICE_ID`: ID real de `upcx-staging`.
 - `QA_API_ORIGIN`: origen HTTPS real asignado por Render, sin ruta. Se usa en Android firmado y debe coincidir con el recibo.
+- `QA_MEDIA_URL`: origen HTTPS del CDN de staging, `https://media-staging.upcx.tech`. Sin él el flujo de distribución se detiene, porque cada foto esperaría a que la API despierte.
 - `STAGING_RENDER_API_KEY`: secreto ya existente en Actions.
 
 No usar las antiguas variables de staging para dos servicios ni los hosts `api-staging.upcx.tech` / `app-staging.upcx.tech`. Eliminar esas variables si se hubieran creado; no retirar variables productivas. Hasta conocer el hostname, no configurar una URL ficticia para distribución.
