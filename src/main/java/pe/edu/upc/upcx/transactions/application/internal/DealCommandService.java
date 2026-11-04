@@ -43,6 +43,7 @@ public class DealCommandService {
     @Transactional
     public void propose(UUID student, UUID conversationId, DealTerms terms) {
         var conversation = communication.participants(student, conversationId);
+        communication.requireContactOpen(conversation);
         var listing = marketplace.lockForCoordination(conversation.listingId());
         if (deals.hasActive(conversationId)) throw DomainException.conflict("deal.exists");
         if (!listing.isAvailable()) throw DomainException.conflict("listing.unavailable");
@@ -57,6 +58,7 @@ public class DealCommandService {
     @Transactional
     public void revise(UUID student, UUID conversationId, UUID dealId, DealTerms terms) {
         var step = start(student, conversationId, dealId);
+        communication.requireContactOpen(step.conversation());
         var deal = step.deal();
         deal.ensureRevisable();
         if (!step.listing().isAvailable() && !step.listing().isReservedFor(deal.id())) throw DomainException.conflict("deal.listing_taken");
@@ -73,6 +75,7 @@ public class DealCommandService {
     @Transactional
     public void accept(UUID student, UUID conversationId, UUID dealId, Integer revision) {
         var step = start(student, conversationId, dealId);
+        communication.requireContactOpen(step.conversation());
         var deal = step.deal();
         deal.ensureAwaitingAcceptance();
         deal.ensureRevision(revision);

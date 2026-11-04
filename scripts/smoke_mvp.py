@@ -4,9 +4,10 @@ import datetime
 import http.cookiejar
 import json
 import pathlib
+import time
 import urllib.request
 import uuid
-from smoke import API, PNG, Client, account, mail_code
+from smoke import API, PASSWORD, PNG, Client, account, mail_code
 
 # The served contract must be the one in the repository, whatever its version.
 CONTRACT_VERSION = json.loads((pathlib.Path(__file__).resolve().parents[1] / 'docs' / 'openapi.json')
@@ -26,12 +27,22 @@ def public_support_check():
     print('PASS: public support receipt, private lookup, email validation and localized suggested points.')
 
 
-def code_login_check():
-    """v0.3 access by emailed code, profile edit, catalog vocabulary and listing filters."""
+def first_access(prefix):
+    """The first access of the app: one code proves the mailbox, and from then on the password opens the session."""
     c = Client()
-    email = 'synthetic-code-' + uuid.uuid4().hex + '@upc.edu.pe'
-    challenge = c.call('/auth/code', {'email': email})['challengeId']
-    c.token = c.call('/auth/code/verify', {'challengeId': challenge, 'code': mail_code(email)})['token']
+    email = prefix + uuid.uuid4().hex + '@upc.edu.pe'
+    challenge = c.call('/auth/register', {'email': email, 'name': 'Estudiante de prueba', 'password': PASSWORD})['challengeId']
+    c.call('/auth/verify', {'challengeId': challenge, 'code': mail_code(email)})
+    c.token = c.call('/auth/login', {'email': email, 'password': PASSWORD})['token']
+    return c, email
+
+
+def first_access_check():
+    """First access of the app, profile edit, catalog vocabulary and listing filters."""
+    c, email = first_access('synthetic-first-')
+    me = c.call('/auth/me')
+    assert me['terms_accepted'] is False and me['terms_version']
+    c.call('/me/terms', {'version': me['terms_version']})
     profile = c.call('/me/profile', {'name': 'Estudiante de prueba', 'campus': 'Villa', 'career': 'Ingeniería',
                                      'cycle': '7', 'language': 'es', 'paymentPhone': None}, method='PUT')
     assert profile['email'] == email and profile['campus'] == 'Villa' and profile['payment_phone'] is None
@@ -146,9 +157,108 @@ def transactions_check():
     assert profile['sales_count'] == 2 and profile['no_show_declarations'] == 0
 
 
+def safety_check():
+    """v0.9: a block closes new contact both ways and keeps the history; a report reaches the team without sanctioning."""
+    seller, buyer = account('web'), account()
+    item = {'title': 'Bloqueo v0.9 '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética', 'price': 15,
+            'campus': 'Monterrico', 'category': 'Otros', 'condition': 'Usado', 'imageId': seller.upload()}
+    lid = seller.call('/listings', item)['id']
+    cid = buyer.call('/listings/'+lid+'/contact', {})['id']
+    path = '/conversations/'+cid
+    sent = buyer.call(path+'/messages', {'content': 'Mensaje sintético'})['messages'][-1]['id']
+    target = '/students/'+buyer.me['id']
+    assert seller.call(target)['blocked_by_me'] is False
+
+    seller.call(target+'/block', {})
+    seller.call(target+'/block', {})
+    assert seller.call('/students/'+seller.me['id']+'/block', {}, status=400)['code'] == 'block.self'
+    for person in (buyer, seller):
+        assert person.call(path+'/messages', {'content': 'No debe llegar'}, status=403)['code'] == 'contact.closed'
+    assert buyer.call('/listings/'+lid+'/contact', {}, status=403)['code'] == 'contact.closed'
+    assert not any(l['id'] == lid for l in buyer.call('/listings?seller_id='+seller.me['id']))
+    mine, theirs = seller.call(path), buyer.call(path)
+    assert mine['contact_closed'] is True and mine['blocked_by_me'] is True and len(mine['messages']) == 1
+    assert theirs['contact_closed'] is True and theirs['blocked_by_me'] is False and len(theirs['messages']) == 1
+    assert [row['student_id'] for row in seller.call('/me/blocks')] == [buyer.me['id']]
+    assert next(c for c in seller.call('/conversations') if c['id'] == cid)['blocked_by_me'] is True
+
+    report = {'reason': 'harassment', 'detail': 'Reporte sintético', 'conversationId': cid, 'messageId': sent}
+    receipt = seller.call(target+'/reports', report)
+    assert receipt['status'] == 'open' and receipt['message_id'] == sent and 'reporter_id' not in receipt
+    assert seller.call(target+'/reports', report, status=409)['code'] == 'report.person_already_open'
+    assert seller.call('/students/'+seller.me['id']+'/reports', {'reason': 'other'}, status=403)['code'] == 'report.self'
+
+    seller.call(target+'/block', method='DELETE')
+    seller.call(target+'/block', method='DELETE')
+    assert seller.call('/me/blocks') == []
+    assert buyer.call(path+'/messages', {'content': 'Otra vez en contacto'})['contact_closed'] is False
+
+
+def terms_check():
+    """v0.9: what binds a student waits for the current terms, and an accepted sign-up counts once the mailbox is proven."""
+    current, _ = first_access('synthetic-terms-')
+    version = current.call('/auth/me')['terms_version']
+    item = {'title': 'Términos v0.9', 'description': 'Solo prueba sintética', 'price': 15, 'campus': 'Monterrico',
+            'category': 'Otros', 'condition': 'Usado', 'imageId': current.upload()}
+    assert current.call('/listings', item, status=403)['code'] == 'terms.acceptance_required'
+    assert current.call('/me/terms', {'version': '2000-01'}, status=409)['code'] == 'terms.version_outdated'
+    assert current.call('/auth/me')['terms_accepted'] is False
+    current.call('/me/terms', {'version': version})
+    current.call('/me/terms', {'version': version})
+    assert current.call('/auth/me')['terms_accepted'] is True
+    assert current.call('/listings', item)['id']
+
+    signup = Client()
+    email = 'synthetic-terms-' + uuid.uuid4().hex + '@upc.edu.pe'
+    challenge = signup.call('/auth/register', {'email': email, 'name': 'Estudiante de prueba', 'password': PASSWORD,
+                                               'termsVersion': version})['challengeId']
+    signup.call('/auth/verify', {'challengeId': challenge, 'code': mail_code(email)})
+    signup.token = signup.call('/auth/login', {'email': email, 'password': PASSWORD})['token']
+    assert signup.call('/auth/me')['terms_accepted'] is True
+
+
+def account_deletion_check(leaving):
+    """v0.9: closing an account takes an emailed code, waits for open deals and keeps the other person's record whole."""
+    buyer = account()
+    item = {'title': 'Cierre v0.9 '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética', 'price': 15,
+            'campus': 'Monterrico', 'category': 'Otros', 'condition': 'Usado', 'imageId': leaving.upload()}
+    lid = leaving.call('/listings', item)['id']
+    path = '/conversations/'+buyer.call('/listings/'+lid+'/contact', {})['id']
+    buyer.call(path+'/messages', {'content': 'Mensaje sintético'})
+    meeting = (datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=1)).isoformat()
+    buyer.call(path+'/deal', {'price': 15, 'campus': 'Monterrico', 'meetingPoint': 'Biblioteca', 'meetingAt': meeting})
+    assert leaving.call('/me/deletion/code', {}, status=409)['code'] == 'account.open_deals'
+    buyer.call(path+'/deal/cancel', {})
+
+    # A new account waits out the minute between codes, as anyone would.
+    for _ in range(65):
+        try:
+            challenge = leaving.call('/me/deletion/code', {})['challengeId']
+            break
+        except AssertionError as error:
+            assert error.args[0][1] == 429, error
+            time.sleep(1)
+    code = mail_code(leaving.email)
+    wrong = '000000' if code != '000000' else '111111'
+    leaving.call('/me/deletion', {'challengeId': challenge, 'code': wrong}, status=400)
+    leaving.call('/auth/me')
+    leaving.call('/me/deletion', {'challengeId': challenge, 'code': code})
+
+    leaving.call('/auth/me', status=401)
+    leaving.call('/auth/login', {'email': leaving.email, 'password': PASSWORD}, status=401)
+    buyer.call('/students/'+leaving.me['id'], status=404)
+    buyer.call('/listings/'+lid, status=404)
+    detail = buyer.call(path)
+    assert detail['seller_name'] == 'Cuenta eliminada' and detail['contact_closed'] is True and detail['blocked_by_me'] is False
+    assert len(detail['messages']) == 1
+    assert buyer.call(path+'/messages', {'content': 'No debe llegar'}, status=403)['code'] == 'contact.closed'
+    assert Client().call('/auth/register', {'email': leaving.email, 'name': 'Otra cuenta sintética', 'password': PASSWORD})['challengeId']
+
+
 def main():
     assert Client().call('/openapi.json')['info']['version'] == CONTRACT_VERSION
-    code_login_check()
+    first_access_check()
+    leaving = account('web')
     seller, buyer, stranger = account('web'), account(), account()
     image = seller.upload()
     payload = {'title': 'Libro MVP '+uuid.uuid4().hex[:8], 'description': 'Solo prueba sintética',
@@ -244,7 +354,10 @@ def main():
     photos_status_history_check()
     transactions_check()
     public_support_check()
-    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts and continuous offers.')
+    safety_check()
+    terms_check()
+    account_deletion_check(leaving)
+    print('PASS: product detail/ownership/edit/withdraw, pagination, idempotent favorites, private evidence, reputation, inbox activity, photos, pause, read markers, history, deal history, stale-screen steps, answered receipts, continuous offers, blocks, reports about people, versioned terms and account deletion.')
 
 
 if __name__ == '__main__':

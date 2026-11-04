@@ -44,9 +44,13 @@ public class ListingController {
         res.setHeader("X-Total-Count", String.valueOf(found.total()));
         return found.items();
     }
-    @GetMapping("/meta") Object meta() { return queries.meta(); }
+    @GetMapping("/meta") Object meta(HttpServletResponse res) {
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        res.addHeader("Vary", "Accept-Language");
+        return queries.meta();
+    }
     @PostMapping("/listings") Object publish(HttpServletRequest req, @Valid @RequestBody SaveListingResource resource) {
-        return queries.published(commands.publish(iam.currentStudentId(req), resource.toCommand()));
+        return queries.published(commands.publish(iam.currentStudentWithTerms(req), resource.toCommand()));
     }
     @GetMapping("/listings/{id}") Object listing(HttpServletRequest req, @PathVariable UUID id) { return queries.listing(iam.currentStudentId(req), id); }
     @GetMapping("/me/listings") Object ownListings(HttpServletRequest req, HttpServletResponse res,
@@ -56,7 +60,7 @@ public class ListingController {
         return result.items();
     }
     @PutMapping("/listings/{id}") Object update(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody SaveListingResource resource) {
-        var seller = iam.currentStudentId(req); commands.update(seller, id, resource.toCommand()); return queries.listing(seller, id);
+        var seller = iam.currentStudentWithTerms(req); commands.update(seller, id, resource.toCommand()); return queries.listing(seller, id);
     }
     @DeleteMapping("/listings/{id}") Object withdraw(HttpServletRequest req, @PathVariable UUID id) {
         var seller = iam.currentStudentId(req); commands.withdraw(seller, id); return queries.listing(seller, id);

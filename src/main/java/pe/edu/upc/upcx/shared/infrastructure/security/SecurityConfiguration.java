@@ -25,14 +25,16 @@ public class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, @Value("${upcx.web-origin}") List<String> origins,
-                                 MessageSource messages, LocaleResolver locales) throws Exception {
+                                 MessageSource messages, LocaleResolver locales,
+                                 @Value("${upcx.rate-limits.auth-mail.limit:30}") int mailRequestsPerHour) throws Exception {
         var cors = new CorsConfiguration();
         // Comma-separated exact origins; local development accepts both loopback spellings.
         cors.setAllowedOrigins(origins);
-        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-UPCX-Client"));
+        cors.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of("Content-Type", "Authorization", "X-UPCX-Client", "If-None-Match"));
+        cors.setMaxAge(86400L);
         cors.setAllowCredentials(true);
-        cors.setExposedHeaders(List.of("X-Total-Count", "X-Request-Id", "Retry-After"));
+        cors.setExposedHeaders(List.of("X-Total-Count", "X-Request-Id", "Retry-After", "ETag"));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
         // Sessions are opaque tokens checked by the IAM context, so Spring Security only applies the filters.
@@ -41,7 +43,7 @@ public class SecurityConfiguration {
             .authorizeHttpRequests(c -> c.anyRequest().permitAll())
             // The id comes first, so CORS, rate-limit and client-header refusals are logged and answered with it too.
             .addFilterBefore(new RequestIdFilter(), CorsFilter.class)
-            .addFilterBefore(new AuthRateLimitFilter(messages, locales), UsernamePasswordAuthenticationFilter.class)
+            .addFilterBefore(new AuthRateLimitFilter(messages, locales, mailRequestsPerHour), UsernamePasswordAuthenticationFilter.class)
             .addFilterAfter(new ClientHeaderFilter(), AuthRateLimitFilter.class)
             .build();
     }

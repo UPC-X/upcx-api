@@ -6,7 +6,9 @@ ARG UPCX_WEB_SHA
 RUN --mount=type=secret,id=upcx-web-read-token,required=true node /build/fetch_web_source.mjs
 RUN npm ci && npm run build && node scripts/check-preview-build.mjs
 ARG RENDER_GIT_COMMIT
-RUN node --input-type=module -e 'import {writeFileSync} from "node:fs"; for (const sha of [process.env.RENDER_GIT_COMMIT,process.env.UPCX_WEB_SHA]) { if (!/^[a-f0-9]{40}$/.test(sha || "")) throw new Error("Exact API and web SHAs required"); } writeFileSync("dist/config.json",JSON.stringify({apiBase:""})); writeFileSync("dist/release.json",JSON.stringify({api:process.env.RENDER_GIT_COMMIT,web:process.env.UPCX_WEB_SHA}));'
+# Photos reach the browser from the CDN, without waiting for this service to wake.
+ARG MEDIA_URL
+RUN node --input-type=module -e 'import {writeFileSync} from "node:fs"; for (const sha of [process.env.RENDER_GIT_COMMIT,process.env.UPCX_WEB_SHA]) { if (!/^[a-f0-9]{40}$/.test(sha || "")) throw new Error("Exact API and web SHAs required"); } const media=(process.env.MEDIA_URL||"").replace(/\/$/,""); if (media && !/^https:\/\/[a-zA-Z0-9.-]+$/.test(media)) throw new Error("MEDIA_URL must be an HTTPS origin"); writeFileSync("dist/config.json",JSON.stringify({apiBase:"",...(media?{mediaBase:media}:{})})); writeFileSync("dist/release.json",JSON.stringify({api:process.env.RENDER_GIT_COMMIT,web:process.env.UPCX_WEB_SHA}));'
 
 FROM eclipse-temurin:21-jdk AS api
 RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
@@ -17,13 +19,18 @@ RUN chmod +x mvnw && ./mvnw -B dependency:go-offline
 COPY src src
 COPY docs docs
 RUN ./mvnw -B package -DskipTests
+RUN cp target/*.jar app.jar && java -Djarmode=tools -jar app.jar extract --destination runtime
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 RUN groupadd --system upcx && useradd --system --gid upcx upcx && mkdir uploads && chown upcx:upcx uploads
-COPY --from=api /build/target/*.jar app.jar
+COPY --from=api /build/runtime/ ./
+# Train on this same JRE: the JVM silently ignores an archive made on another one, so -Xshare:on fails the build instead.
+RUN java -Xmx512m -XX:+UseSerialGC -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -Dspring.flyway.enabled=false -Dspring.datasource.hikari.initialization-fail-timeout=-1 -Dupcx.upload-dir=/tmp/upcx-cds-uploads -Dupcx.media-storage=r2 -Dupcx.r2.endpoint=https://training.invalid -Dupcx.r2.bucket=training -Dupcx.r2.access-key-id=training -Dupcx.r2.secret-access-key=training -jar app.jar && java -Xshare:on -XX:+UseSerialGC -XX:SharedArchiveFile=app.jsa -cp app.jar -version && rm -rf /tmp/upcx-cds-uploads
 COPY --from=web /web/dist web
 ENV UPCX_WEB_DIR=/app/web
+# Codes stay in the staging log: tests spend no mail quota and reach no real mailbox.
+ENV STAGING_MAIL_PROVIDER=log
 USER upcx
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:SharedArchiveFile=app.jsa", "-jar", "app.jar"]

@@ -29,6 +29,11 @@ public class ConversationRepository {
             .params(conversationId, sender, clientId).query(Message.class).optional();
     }
 
+    public boolean hasMessageFrom(UUID conversationId, UUID messageId, UUID sender) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM messages WHERE id=? AND conversation_id=? AND sender_id=?)")
+            .params(messageId, conversationId, sender).query(Boolean.class).single();
+    }
+
     /** A buyer has one conversation per listing; contacting the seller again reuses it. */
     public void openIfAbsent(UUID id, UUID listingId, UUID buyerId) {
         db.sql("INSERT INTO conversations(id,listing_id,buyer_id) VALUES (?,?,?) ON CONFLICT (listing_id,buyer_id) DO NOTHING")
@@ -38,6 +43,10 @@ public class ConversationRepository {
     public void insert(Message message) {
         db.sql("INSERT INTO messages(id,conversation_id,sender_id,content,client_id) VALUES (?,?,?,?,?)")
             .params(message.id(), message.conversationId(), message.senderId(), message.content(), message.clientId()).update();
+    }
+
+    public java.util.Map<String,Object> message(UUID id) {
+        return db.sql("SELECT * FROM messages WHERE id=?").param(id).query().singleRow();
     }
 
     public void markRead(UUID id, UUID student) {

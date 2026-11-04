@@ -80,6 +80,6 @@ public class ListingCommandService {
     }
 
     private void requireOwnPhotos(UUID seller, ListingPhotos photos) {
-        for (var photo : photos.ids()) media.requireListingPhoto(photo, seller);
+        for (var photo : photos.ids().stream().sorted().toList()) media.requireListingPhoto(photo, seller);
     }
 }

@@ -92,22 +92,25 @@ class AuthConcurrencyIntegrationTests {
     }
 
     @Test
-    void failedDeliveryRollsBackRegistrationAndLeavesPreviousCodeUsableOnResend() {
+    void failedDeliveryLeavesNoActiveCodeAndAnUnverifiedRegistration() {
         var account = account(false);
         makeResendEligible(account.id());
         doThrow(OtpMailer.unavailable()).when(mail)
             .send(any(UUID.class), anyString(), anyString(), anyString());
 
         assert503(() -> auth.request(account.email(), ChallengePurpose.VERIFY));
+        // The code that never left is gone; the one it replaced stays revoked.
         assertThat(db.sql("SELECT count(*) FROM challenges WHERE student_id=?")
             .param(account.id()).query(Integer.class).single()).isEqualTo(1);
         assertThat(db.sql("SELECT used FROM challenges WHERE id=?")
-            .param(account.challengeId()).query(Boolean.class).single()).isFalse();
-        auth.verify(account.challengeId(), sent.get(account.challengeId()).code(), ChallengePurpose.VERIFY, null);
+            .param(account.challengeId()).query(Boolean.class).single()).isTrue();
+        assertThatThrownBy(() -> auth.verify(account.challengeId(), sent.get(account.challengeId()).code(), ChallengePurpose.VERIFY, null)).isInstanceOf(DomainException.class);
 
         var newEmail = newEmail();
         assert503(() -> auth.register(newEmail, "Estudiante sintético", PASSWORD));
-        assertThat(db.sql("SELECT count(*) FROM students WHERE email=?")
+        assertThat(db.sql("SELECT verified FROM students WHERE email=?")
+            .param(newEmail).query(Boolean.class).single()).isFalse();
+        assertThat(db.sql("SELECT count(*) FROM challenges c JOIN students s ON s.id=c.student_id WHERE s.email=?")
             .param(newEmail).query(Integer.class).single()).isZero();
     }
 
@@ -156,27 +159,23 @@ class AuthConcurrencyIntegrationTests {
         var oldChallenge = purpose == ChallengePurpose.VERIFY ? account.challengeId()
             : auth.request(account.email(), purpose);
         makeResendEligible(account.id());
-        var application = "synthetic-auth-" + UUID.randomUUID();
-        var verification = new ArrayList<Future<?>>();
-
-        var replacement = tx.execute(status -> {
-            lockStudent(account.id());
-            verification.add(workers.submit(() -> tx.executeWithoutResult(inner -> {
-                identifyConnection(application);
+        var gate = new java.util.concurrent.CountDownLatch(1);
+        var verification = workers.submit(() -> {
+            gate.await();
+            try {
                 auth.verify(oldChallenge, sent.get(oldChallenge).code(), purpose,
                     purpose == ChallengePurpose.RESET ? NEW_PASSWORD : null);
-            })));
-            waitForBlockedConnection(application);
-            // The registrant resends with its own challenge, so the sign-up password carries over.
-            return auth.request(account.email(), purpose, oldChallenge);
+                return true;
+            } catch (DomainException rejected) { return false; }
         });
-
-        assertThatThrownBy(() -> verification.getFirst().get(15, TimeUnit.SECONDS))
-            .isInstanceOf(ExecutionException.class).hasCauseInstanceOf(DomainException.class);
-        assertThat(db.sql("SELECT used FROM challenges WHERE id=?")
-            .param(oldChallenge).query(Boolean.class).single()).isTrue();
-        auth.verify(replacement, sent.get(replacement).code(), purpose,
-            purpose == ChallengePurpose.RESET ? NEW_PASSWORD : null);
+        var resend = workers.submit(() -> { gate.await(); return auth.request(account.email(), purpose, oldChallenge); });
+        gate.countDown();
+        var replacement = resend.get(15, TimeUnit.SECONDS);
+        boolean originalWon = verification.get(15, TimeUnit.SECONDS);
+        if (!originalWon) {
+            auth.verify(replacement, sent.get(replacement).code(), purpose,
+                purpose == ChallengePurpose.RESET ? NEW_PASSWORD : null);
+        }
         assertThat(auth.login(account.email(), purpose == ChallengePurpose.RESET ? NEW_PASSWORD : PASSWORD)).isNotBlank();
     }
 

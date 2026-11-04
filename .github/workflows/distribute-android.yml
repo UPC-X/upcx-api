@@ -8,6 +8,10 @@ on:
       staging_run_id:
         description: Successful staging deploy.yml run ID for the same candidate
         required: true
+      notify_testers:
+        description: Send to the QA group, which emails every tester. Off keeps the signed APK as a private one-day artifact to try first.
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -98,6 +102,7 @@ jobs:
           UPCX_KEY_ALIAS: ${{ secrets.QA_UPCX_KEY_ALIAS }}
           UPCX_KEY_PASSWORD: ${{ secrets.QA_UPCX_KEY_PASSWORD }}
           QA_API_ORIGIN: ${{ vars.QA_API_ORIGIN }}
+          QA_MEDIA_URL: ${{ vars.QA_MEDIA_URL }}
         run: |
           python3 - <<'PY'
           import os
@@ -105,12 +110,24 @@ jobs:
           staged = json.load(open('../evidence/staging/receipt.json'))
           if os.environ.get('QA_API_ORIGIN') != staged['origin']:
               raise SystemExit('QA API origin must equal the verified staging receipt origin')
+          if not os.environ.get('QA_MEDIA_URL', '').startswith('https://'):
+              raise SystemExit('Configure QA_MEDIA_URL: without it every photo waits for the API to wake')
           PY
           flutter pub get
-          flutter build apk --release --flavor qa --build-number="$GITHUB_RUN_NUMBER" --dart-define="API_URL=$QA_API_ORIGIN"
+          flutter build apk --release --flavor qa --build-number="$GITHUB_RUN_NUMBER" --dart-define="API_URL=$QA_API_ORIGIN" --dart-define="MEDIA_URL=$QA_MEDIA_URL"
+      - name: Keep the signed APK privately to try it before anyone is notified
+        if: inputs.notify_testers != true
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-qa-apk
+          path: mobile/build/app/outputs/flutter-apk/app-qa-release.apk
+          retention-days: 1
+          if-no-files-found: error
       - name: Install pinned Firebase CLI before acquiring short-lived credentials
+        if: inputs.notify_testers == true
         run: npm install --global firebase-tools@15.34.1
       - name: Authenticate Firebase through short-lived workload identity
+        if: inputs.notify_testers == true
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.QA_GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -118,6 +135,7 @@ jobs:
           project_id: ${{ vars.QA_GCP_PROJECT_ID }}
           create_credentials_file: true
       - name: Distribute only to the configured consented QA group
+        if: inputs.notify_testers == true
         env:
           FIREBASE_APP_ID: ${{ vars.QA_FIREBASE_APP_ID }}
           FIREBASE_TESTER_GROUP: ${{ vars.QA_FIREBASE_TESTER_GROUP }}

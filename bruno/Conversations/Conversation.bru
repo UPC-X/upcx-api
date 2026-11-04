@@ -19,6 +19,7 @@ headers {
 }
 
 script:post-response {
+  if (res.getStatus() === 200) bru.setVar("sellerId", res.getBody().seller_id);
   const deal = res.getStatus() === 200 ? res.getBody().deal : null;
   if (deal) {
     bru.setVar("dealId", deal.id);
@@ -27,5 +28,5 @@ script:post-response {
 }
 
 docs {
-  `deal` es el acuerdo actual y `deal_history` trae todos. El script guarda `dealId` y `revision` para los pasos del acuerdo. `include_messages=false` omite los mensajes.
+  `deal` es el acuerdo actual y `deal_history` trae todos. El script guarda `dealId` y `revision` para los pasos del acuerdo, y `sellerId` para bloquear o reportar desde la cuenta compradora. `include_messages=false` omite los mensajes.
 }

@@ -9,7 +9,7 @@ El titular eligió no activar cobros en esta etapa y mantener Actions en US$0, e
 - **Render:** workspace Hobby confirmado `tea-db2i41gae00c73aekn2g`, sin tarjeta, límite de gasto de pipeline US$0 y avisos Email / Only failure notifications. No añadir pings, discos ni cómputo pagado. Las horas, tráfico y builds gratuitos se comparten con producción; superar cuotas puede suspender servicios o builds. La web también espera al arranque en frío de la API.
 - **Neon:** proyecto independiente `late-frog-67072428`, Ohio, Free, base `upcx_staging`, rol propietario propio y cómputo fijo de 0,25 CU. Se comprobaron suspensión por inactividad, JDBC directo con TLS verificado, permiso CREATE y ausencia de tablas de aplicación. No se ha aplicado Flyway cloud.
 - **R2:** `upcx-media-staging`, Standard, privado, sin r2.dev ni dominios públicos. La credencial S3 solo accede a ese bucket y caduca el 25/01/2027. El adaptador Java escribió, leyó y borró un PNG sintético; recibió 403 ante una ruta inexistente del bucket productivo. El bucket quedó vacío.
-- **Resend:** `notifications.upcx.tech` verificado, clave staging de solo envío limitada al dominio y remitente `no-reply@notifications.upcx.tech`. Cuotas compartidas consultadas: 100/día y 3.000/mes. No se enviaron correos de prueba externos.
+- **Resend:** `notifications.upcx.tech` verificado, clave staging de solo envío limitada al dominio y remitente `no-reply@notifications.upcx.tech`. Cupo gratuito consultado: 100/día y 3.000/mes, por cuenta. Staging no lo gasta: su imagen define `STAGING_MAIL_PROVIDER=log` y deja cada mensaje en su log. No se enviaron correos de prueba externos.
 - **Cloudflare:** R2 Paid ya estaba habilitado en la cuenta; el panel mostró US$0 observado y proyectado para el ciclo 23/10–22/11. La alerta existente de US$1 avisa y no corta consumo. No activar facturación ni productos adicionales; conservar uso dentro de las cuotas incluidas. Este cambio elimina el coste de dominios de staging en Render, no modifica la facturación existente de otros proveedores.
 
 Credenciales locales cifradas con Windows DPAPI en `.release-secrets/`, excluidas de Git y Docker. Existe copia cifrada privada fuera del repositorio. No publicar claves, contraseñas, capturas de secretos ni valores en informes.
@@ -46,7 +46,7 @@ Introducir en Render, sin publicar valores:
 | `UPCX_WEB_SHA` | SHA web completo del candidato |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | Neon staging, conexión directa |
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Credencial S3 del bucket staging |
-| `RESEND_API_KEY` | Clave de envío staging |
+| `RESEND_API_KEY` | Clave de envío staging; solo se usa si `STAGING_MAIL_PROVIDER=resend`, para comprobar la entrega real |
 
 Formato de DB_URL, sin usuario ni contraseña dentro de la URL:
 
@@ -64,6 +64,7 @@ Render asignará el hostname HTTPS gratuito. No deducirlo del nombre del servici
 
 - `STAGING_RENDER_SERVICE_ID`: ID real de `upcx-staging`.
 - `QA_API_ORIGIN`: origen HTTPS real asignado por Render, sin ruta. Se usa en Android firmado y debe coincidir con el recibo.
+- `QA_MEDIA_URL`: origen HTTPS del CDN de staging, `https://media-staging.upcx.tech`. Sin él el flujo de distribución se detiene, porque cada foto esperaría a que la API despierte.
 - `STAGING_RENDER_API_KEY`: secreto ya existente en Actions.
 
 No usar las antiguas variables de staging para dos servicios ni los hosts `api-staging.upcx.tech` / `app-staging.upcx.tech`. Eliminar esas variables si se hubieran creado; no retirar variables productivas. Hasta conocer el hostname, no configurar una URL ficticia para distribución.
@@ -72,8 +73,12 @@ Ejecutar **Promote verified candidate** con el mismo run ID, `environment=stagin
 
 ## 5. Aceptación y entrega
 
-Validar OTP con un destinatario acordado, sesión y logout, rutas directas, publicación/imagen, conversación, acuerdo y comprobante privado. Completar respaldo/restauración y ensayo de alerta/recuperación con datos de prueba. Android se distribuye solo al grupo acordado y consentido, con el origen del recibo verificado.
+Validar registro con el código del log (Render → `upcx-staging` → Logs, `Correo de staging, no enviado`), sesión y logout, rutas directas, publicación/imagen, conversación, acuerdo y comprobante privado. Completar respaldo/restauración y ensayo de alerta/recuperación con datos de prueba. Android se distribuye solo al grupo acordado y consentido, con el origen del recibo verificado.
 
 Producción sigue desplegando API y web separadas por sus SHA del mismo candidato. La aceptación de staging no prueba por sí sola DNS/CORS/cookies entre los hosts productivos; verificar esa configuración durante su entrega. UI/UX queda para la fase final indicada por el titular.
 
 Referencias: [Render Free](https://render.com/docs/free), [secretos Docker](https://render.com/docs/docker-secrets), [Blueprints](https://render.com/docs/blueprint-spec), [R2 precios](https://developers.cloudflare.com/r2/pricing/). El procedimiento general, distribución y recuperación están en [release-runbook.md](release-runbook.md).
+
+## Corte de eficiencia pendiente de adoptar
+
+Antes de activar medios públicos en un entorno nuevo, seguir la migración y el orden de configuración de [release-runbook.md](release-runbook.md): bucket staging privado para comprobantes, bucket staging público distinto para fotos, credenciales limitadas y purga de caché al eliminar una cuenta. Los clientes no activan URL directa hasta migrar las fotos antiguas. El runtime mantiene la misma JVM extraída/CDS para producción y staging; el entrenamiento del build no solicita base, R2 ni correo. Los gates del experimento nativo siguen pendientes según [native-evaluation.md](native-evaluation.md).

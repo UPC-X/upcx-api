@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
-# Single staging service; no custom domains, paid plans, disks or keep-alive pings.
+# Single staging service; no custom domains, paid plans or disks. Keep-alive pings only during an audit window.
 # Import only after a downloadable main candidate. See docs/staging-bootstrap.md.
 services:
   - type: web
@@ -26,7 +26,7 @@ services:
       - key: MAIL_FROM
         value: no-reply@notifications.upcx.tech
       - key: JAVA_TOOL_OPTIONS
-        value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+        value: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -XX:TieredStopAtLevel=1 -Xss512k -Dspring.main.lazy-initialization=true
       - key: DB_URL
         sync: false
       - key: DB_USER
@@ -37,6 +37,14 @@ services:
         sync: false
       - key: R2_BUCKET
         value: upcx-media-staging
+      - key: R2_PUBLIC_BUCKET
+        value: upcx-public-staging
+      - key: MEDIA_URL
+        value: https://media-staging.upcx.tech
+      - key: CLOUDFLARE_ZONE_ID
+        sync: false
+      - key: CLOUDFLARE_PURGE_TOKEN
+        sync: false
       - key: R2_ACCESS_KEY_ID
         sync: false
       - key: R2_SECRET_ACCESS_KEY

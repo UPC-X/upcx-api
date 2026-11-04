@@ -61,6 +61,42 @@ class CommunicationIncrementalIntegrationTests {
     void removeSyntheticData() { trades.clean(); }
 
     @Test
+    void conditionalPollingTracksMessagesNamesListingAndBlocksWithoutLeakingToOutsiders() throws Exception {
+        var path = "/api/conversations/" + conversation + "?include_messages=false";
+        var first = mvc.perform(as(get(path), sellerToken)).andExpect(status().isOk()).andReturn().getResponse();
+        var etag = first.getHeader("ETag");
+        assertThat(etag).isNotBlank();
+        mvc.perform(as(get(path).header("If-None-Match", etag), sellerToken)).andExpect(status().isNotModified());
+        mvc.perform(as(get(path).header("If-None-Match", etag), outsiderToken)).andExpect(status().isForbidden());
+        conversations.post(buyer, conversation, "Cambio sintético");
+        var changed = mvc.perform(as(get(path).header("If-None-Match", etag), sellerToken)).andExpect(status().isOk()).andReturn().getResponse();
+        var messageTag = changed.getHeader("ETag");
+        assertThat(messageTag).isNotEqualTo(etag);
+        db.sql("UPDATE students SET name='Nombre cambiado' WHERE id=?").param(buyer).update();
+        var named = mvc.perform(as(get(path).header("If-None-Match", messageTag), sellerToken)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.buyer_name").value("Nombre cambiado")).andReturn().getResponse().getHeader("ETag");
+        db.sql("INSERT INTO student_blocks(blocker_id,blocked_id) VALUES (?,?)").params(buyer, seller).update();
+        try {
+            mvc.perform(as(get(path).header("If-None-Match", named), sellerToken)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.contact_closed").value(true));
+        } finally { db.sql("DELETE FROM student_blocks WHERE blocker_id=?").param(buyer).update(); }
+    }
+
+    @Test
+    void compactSendAndItsRetryReturnTheSameSingleMessage() throws Exception {
+        var key = UUID.randomUUID();
+        var request = "{\"content\":\"Mensaje compacto\",\"clientId\":\"" + key + "\"}";
+        var first = mvc.perform(as(post(messagePath(conversation) + "?return=message"), buyerToken)
+            .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.client_id").value(key.toString())).andExpect(jsonPath("$.messages").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+        var second = mvc.perform(as(post(messagePath(conversation) + "?return=message"), buyerToken)
+            .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(second).isEqualTo(first);
+        assertThat(messageCount(conversation)).isEqualTo(1);
+    }
+
+    @Test
     void retryingAMessageKeepsItsIdAndActivityButChangedContentConflicts() throws Exception {
         var key = UUID.randomUUID();
         send(buyerToken, conversation, key, "Texto sintético").andExpect(status().isOk())

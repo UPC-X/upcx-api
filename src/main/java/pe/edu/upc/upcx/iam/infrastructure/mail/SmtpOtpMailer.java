@@ -1,6 +1,5 @@
 package pe.edu.upc.upcx.iam.infrastructure.mail;
 
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.mail.MailException;
@@ -20,13 +19,12 @@ class SmtpOtpMailer implements OtpMailer {
     }
 
     @Override
-    public void send(UUID challengeId, String recipient, String purpose, String code) {
+    public void deliver(String key, String recipient, String subject, String text) {
         var message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(recipient);
-        var locale = OtpMailer.locale();
-        message.setSubject(OtpMailer.subject(purpose, locale));
-        message.setText(OtpMailer.text(code, locale));
+        message.setSubject(subject);
+        message.setText(text);
         try {
             sender.send(message);
         } catch (MailException e) {

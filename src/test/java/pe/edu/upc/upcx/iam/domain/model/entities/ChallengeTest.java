@@ -20,7 +20,7 @@ class ChallengeTest {
 
     @Test
     void aCodeStaysOpenForTenMinutes() {
-        var challenge = issue(ChallengePurpose.LOGIN, null);
+        var challenge = issue(ChallengePurpose.DELETE, null);
         assertThat(challenge.isOpen(NOW)).isTrue();
         assertThat(challenge.isOpen(NOW.plus(Duration.ofMinutes(10)))).isTrue();
         assertThat(challenge.isOpen(NOW.plus(Duration.ofMinutes(10)).plusSeconds(1))).isFalse();
@@ -28,7 +28,7 @@ class ChallengeTest {
 
     @Test
     void fiveWrongAttemptsCloseTheCodeEvenForTheRightOne() {
-        var challenge = issue(ChallengePurpose.LOGIN, null);
+        var challenge = issue(ChallengePurpose.DELETE, null);
         for (int attempt = 1; attempt <= Challenge.MAX_ATTEMPTS; attempt++) {
             assertThat(challenge.attempt("000000", ChallengeTest::matches)).isFalse();
             assertThat(challenge.attempts()).isEqualTo(attempt);
@@ -46,10 +46,10 @@ class ChallengeTest {
 
     @Test
     void onlyTheSignupsOwnCodeKeepsWhatItTyped() {
-        var pending = new PendingSignup("Estudiante sintético", "synthetic-hash");
+        var pending = new PendingSignup("Estudiante sintético", "synthetic-hash", null);
         assertThat(issue(ChallengePurpose.VERIFY, pending).claim()).isEqualTo(Challenge.Claim.APPLY_SIGNUP);
         assertThat(issue(ChallengePurpose.VERIFY, null).claim()).isEqualTo(Challenge.Claim.DISCARD_SIGNUP);
-        assertThat(issue(ChallengePurpose.LOGIN, null).claim()).isEqualTo(Challenge.Claim.DISCARD_SIGNUP);
+        assertThat(issue(ChallengePurpose.DELETE, null).claim()).isEqualTo(Challenge.Claim.DISCARD_SIGNUP);
         assertThat(issue(ChallengePurpose.RESET, null).claim()).isEqualTo(Challenge.Claim.KEEP_NEW_PASSWORD);
         assertThat(pending.toString()).doesNotContain("synthetic-hash");
     }

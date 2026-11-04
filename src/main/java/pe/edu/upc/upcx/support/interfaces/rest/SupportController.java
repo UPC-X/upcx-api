@@ -19,8 +19,10 @@ import pe.edu.upc.upcx.shared.infrastructure.security.StudentRateLimiter;
 import pe.edu.upc.upcx.shared.infrastructure.security.GuestSupportRateLimiter;
 import pe.edu.upc.upcx.shared.infrastructure.security.StudentRateLimiter.Category;
 import pe.edu.upc.upcx.support.application.internal.ReportCommandService;
+import pe.edu.upc.upcx.support.application.internal.StudentReportCommandService;
 import pe.edu.upc.upcx.support.application.internal.SupportTicketService;
 import pe.edu.upc.upcx.support.interfaces.rest.resources.ReportResource;
+import pe.edu.upc.upcx.support.interfaces.rest.resources.StudentReportResource;
 import pe.edu.upc.upcx.support.interfaces.rest.resources.SupportTicketResource;
 import pe.edu.upc.upcx.support.interfaces.rest.resources.GuestSupportResource;
 
@@ -29,19 +31,26 @@ import pe.edu.upc.upcx.support.interfaces.rest.resources.GuestSupportResource;
 public class SupportController {
     private final IamContextFacade iam;
     private final ReportCommandService reports;
+    private final StudentReportCommandService studentReports;
     private final SupportTicketService tickets;
     private final StudentRateLimiter limits;
     private final GuestSupportRateLimiter guests;
 
-    public SupportController(IamContextFacade iam, ReportCommandService reports, SupportTicketService tickets, StudentRateLimiter limits,
-        GuestSupportRateLimiter guests) {
-        this.iam = iam; this.reports = reports; this.tickets = tickets; this.limits = limits; this.guests = guests;
+    public SupportController(IamContextFacade iam, ReportCommandService reports, StudentReportCommandService studentReports, SupportTicketService tickets,
+        StudentRateLimiter limits, GuestSupportRateLimiter guests) {
+        this.iam = iam; this.reports = reports; this.studentReports = studentReports; this.tickets = tickets; this.limits = limits; this.guests = guests;
     }
 
     @PostMapping("/listings/{id}/reports") Object report(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody ReportResource body) {
         var student = iam.currentStudentId(req);
         limits.require(student, Category.REPORTS);
         return reports.create(student, id, body.reason(), body.detail());
+    }
+
+    @PostMapping("/students/{id}/reports") Object reportStudent(HttpServletRequest req, @PathVariable UUID id, @Valid @RequestBody StudentReportResource body) {
+        var student = iam.currentStudentId(req);
+        limits.require(student, Category.REPORTS);
+        return studentReports.create(student, id, body.reason(), body.detail(), body.conversationId(), body.messageId());
     }
 
     @PostMapping("/support") Object support(HttpServletRequest req, @Valid @RequestBody SupportTicketResource body) {

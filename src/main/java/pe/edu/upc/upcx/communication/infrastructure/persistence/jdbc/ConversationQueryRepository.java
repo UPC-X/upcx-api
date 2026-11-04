@@ -22,9 +22,14 @@ public class ConversationQueryRepository {
         return JdbcRows.single(db, "SELECT * FROM conversations WHERE listing_id=? AND buyer_id=?", listingId, buyerId);
     }
 
-    /** The conversation with its listing and both names, as the top of the detail shows it. */
-    public Map<String,Object> header(UUID id) {
-        return JdbcRows.single(db, "SELECT c.*,l.seller_id,l.title,l.campus,l.price,l.status AS listing_status,l.continuous,s.name AS seller_name,b.name AS buyer_name FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id WHERE c.id=?", id);
+    /** The conversation with its listing and both names. Every mutable field and block state feed the polling validator, in one round trip. */
+    public Map<String,Object> header(UUID id, UUID viewer) {
+        return JdbcRows.single(db, "SELECT c.*,l.seller_id,l.title,l.campus,l.price,l.status AS listing_status,l.continuous,"
+            + " l.image_id AS listing_photo_id,s.name AS seller_name,b.name AS buyer_name,"
+            + " (s.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL OR EXISTS (SELECT 1 FROM student_blocks x WHERE"
+            + " (x.blocker_id=c.buyer_id AND x.blocked_id=l.seller_id) OR (x.blocker_id=l.seller_id AND x.blocked_id=c.buyer_id))) AS contact_closed,"
+            + " EXISTS (SELECT 1 FROM student_blocks x WHERE x.blocker_id=? AND x.blocked_id IN (c.buyer_id,l.seller_id)) AS blocked_by_me"
+            + " FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id WHERE c.id=?", viewer, id);
     }
 
     /** The latest 200 messages, oldest first. */
@@ -48,6 +53,8 @@ public class ConversationQueryRepository {
 
     public InboxPage inboxPage(UUID student, UUID listingId, boolean unread, Pagination page) {
         var base = "SELECT c.*,l.title,s.name AS seller_name,b.name AS buyer_name,"
+            + " (s.deleted_at IS NOT NULL OR b.deleted_at IS NOT NULL OR EXISTS (SELECT 1 FROM student_blocks x WHERE (x.blocker_id=c.buyer_id AND x.blocked_id=l.seller_id) OR (x.blocker_id=l.seller_id AND x.blocked_id=c.buyer_id))) AS contact_closed,"
+            + " EXISTS (SELECT 1 FROM student_blocks x WHERE x.blocker_id=? AND x.blocked_id IN (c.buyer_id,l.seller_id)) AS blocked_by_me,"
             + " (SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,"
             + " (SELECT max(m.created_at) FROM messages m WHERE m.conversation_id=c.id) AS last_message_at,"
             + " (SELECT count(*) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>?"
@@ -55,7 +62,7 @@ public class ConversationQueryRepository {
             + " FROM conversations c JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=l.seller_id JOIN students b ON b.id=c.buyer_id"
             + " WHERE c.buyer_id=? OR l.seller_id=?";
         var filter = " FROM (" + base + ") inbox WHERE (CAST(? AS uuid) IS NULL OR listing_id=?) AND (NOT ? OR unread_count>0)";
-        var args = new ArrayList<Object>(Arrays.asList(student, student, student, student, listingId, listingId, unread));
+        var args = new ArrayList<Object>(Arrays.asList(student, student, student, student, student, listingId, listingId, unread));
         var total = db.sql("SELECT count(*)" + filter).params(args.toArray()).query(Long.class).single();
         args.add(page.limit()); args.add(page.offset());
         var items = db.sql("SELECT *" + filter + " ORDER BY last_activity_at DESC,id DESC LIMIT ? OFFSET ?")

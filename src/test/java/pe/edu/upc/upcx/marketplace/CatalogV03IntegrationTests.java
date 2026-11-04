@@ -30,6 +30,7 @@ import pe.edu.upc.upcx.marketplace.domain.model.queries.SearchListingsQuery;
 import pe.edu.upc.upcx.marketplace.infrastructure.persistence.jdbc.ListingQueryRepository.CatalogPage;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
+import pe.edu.upc.upcx.testing.SyntheticTrades;
 import pe.edu.upc.upcx.transactions.application.internal.ReputationQueryService;
 
 @SpringBootTest
@@ -58,6 +59,7 @@ class CatalogV03IntegrationTests {
         var id = UUID.randomUUID();
         db.sql("INSERT INTO students(id,email,name,verified,campus) VALUES (?,?,?,true,'Monterrico')")
             .params(id, "catalogo-" + id + "@upc.edu.pe", "Vendedor Sintético").update();
+        SyntheticTrades.acceptTerms(db, id);
         students.add(id);
         return id;
     }

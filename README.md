@@ -19,7 +19,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI 0.8.0](docs/openapi.json) incluye 52 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
+[OpenAPI 0.10.0](docs/openapi.json) incluye 57 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
@@ -91,8 +91,15 @@ Configurar secretos de Render:
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Clave S3 limitada al bucket |
 | `RESEND_API_KEY` | Clave de envío del dominio verificado |
 | `MAIL_FROM` | `no-reply@notifications.upcx.tech` |
+| `BREVO_API_KEY` | Opcional: primer respaldo de correo |
+| `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` | Opcional: segundo respaldo de correo |
+| `MODERATION_EMAIL` | Buzón del responsable que recibe el aviso de cada reporte |
 
 `production` exige base de datos, cookies seguras, R2 y Resend, y conserva archivos fuera del disco efímero. Local: `MEDIA_STORAGE=local` y `MAIL_PROVIDER=smtp` para volumen de fotos y Mailpit.
+
+Staging no envía correos: `deploy/Dockerfile.staging` define `STAGING_MAIL_PROVIDER=log` y cada mensaje queda en su log con el texto `Correo de staging, no enviado`, así que las pruebas no gastan el cupo de producción ni llegan a un buzón real. El código se lee en Render → `upcx-staging` → Logs. Para comprobar la entrega real, definir `STAGING_MAIL_PROVIDER=resend` en el panel mientras dure la prueba y quitarla al terminar. Con un origen que no contenga `staging`, el modo `log` impide arrancar.
+
+Si Resend rechaza un envío o no responde, el código pasa a Brevo y después a Mailjet. Cada respaldo entra solo si tiene su clave y usa el mismo `MAIL_FROM`, por lo que su dominio debe quedar verificado en ese proveedor antes de configurarla. Al arrancar, el log nombra los proveedores activos. Cuando ninguno acepta el correo la API responde 503 con `mail.daily_quota` (el cupo diario de Resend vuelve a medianoche UTC, 19:00 en Perú), `mail.monthly_quota` o `mail.unavailable`.
 
 En Namify/.TECH añadir CNAME `api` al destino de Render y los registros exactos de Resend para `notifications.upcx.tech`. Esperar verificación DNS/TLS antes de la entrega. Configurar credenciales como secretos, fuera de Git.
 
@@ -104,7 +111,7 @@ Antes de promover V8 y V9 (contrato 0.4.0), crear una rama o un respaldo de Neon
 
 `/api/meta` conserva los valores guardados (`campuses`, `categories`, `conditions`, `types`) y agrega `*_options` con `value` y `label` según `Accept-Language`. `suggested_meeting_point_options` ofrece ese mismo formato agrupado por sede: los lugares son sugerencias de UPC-X, sin aval oficial de la universidad. El correo del código usa ese mismo idioma.
 
-Al arrancar, y cada seis horas, cada contexto mantiene sus propios datos. `iam` borra las sesiones vencidas y los códigos vencidos hace más de un día: ese margen permite que un código de registro reenviado conserve el nombre y la contraseña elegidos. `communication` borra las notificaciones leídas hace más de 90 días; las no leídas se conservan. `transactions` vence, mediante el agregado `Deal`, los acuerdos `agreed` que nadie confirmó siete días después del encuentro (`upcx.deals.expiry-grace`): pasan a `cancelled`, liberan la reserva, registran el evento `expired` sin actor y avisan a ambas personas (`deal_expired`). Cada acuerdo vence en su propia transacción y respeta el bloqueo aviso → acuerdo. Una tarea que falla queda en el log y se reintenta en la siguiente ejecución, sin detener el arranque ni las demás tareas.
+Cinco minutos después de arrancar, y después cada seis horas, el hilo de mantenimiento ejecuta las tareas de cada contexto. `iam` borra las sesiones vencidas y los códigos vencidos hace más de un día: ese margen permite que un código de registro reenviado conserve el nombre y la contraseña elegidos. `communication` borra las notificaciones leídas hace más de 90 días; las no leídas se conservan. `transactions` vence, mediante el agregado `Deal`, los acuerdos `agreed` que nadie confirmó siete días después del encuentro (`upcx.deals.expiry-grace`): pasan a `cancelled`, liberan la reserva, registran el evento `expired` sin actor y avisan a ambas personas (`deal_expired`). Cada acuerdo vence en su propia transacción y respeta el bloqueo aviso → acuerdo. Una tarea que falla queda en el log y se reintenta en la siguiente ejecución, sin detener el arranque ni las demás tareas.
 
 Consultas de solo lectura para el embudo, sobre datos sintéticos o de producción según el entorno:
 
@@ -175,6 +182,40 @@ V11 añade tablas y una columna con valor predeterminado sin reescribir estados 
 - La recepción pública tiene un presupuesto independiente por dirección resuelta por el servidor: cinco consultas por hora. Configuración: `upcx.rate-limits.guest-support.limit` y `.window`. Una respuesta 429 incluye `Retry-After`. El perfil de producción ya usa el procesamiento nativo de cabeceras de proxy de Tomcat; conservar la confianza limitada a proxies internos y comprobar la IP resuelta al configurar el alojamiento.
 - Consultas de visitantes y de usuarios se revisan en la misma cola privada. No copiar mensajes, correos, tokens ni comprobantes reales al informe. Las demostraciones técnicas utilizan datos sintéticos.
 
+## Incremento 0.9.0: seguridad entre personas
+
+- `POST`/`DELETE /api/students/{id}/block` y `GET /api/me/blocks`. Un bloqueo cierra el contacto nuevo en ambos sentidos con `403 contact.closed`, sin decir quién bloqueó: abrir conversación, enviar mensajes, y proponer, reprogramar o aceptar acuerdos. El historial sigue visible y un acuerdo abierto se puede cancelar, confirmar o cerrar por inasistencia, para que ninguna reserva quede atrapada. Los avisos de cada persona salen del catálogo de la otra.
+- `POST /api/students/{id}/reports` registra un reporte sobre una persona, con una conversación compartida y un mensaje suyo como referencia opcional. No aplica sanciones ni avisa a la persona reportada.
+- Cada reporte, sobre una persona o sobre un aviso, envía después de guardarse un correo a `MODERATION_EMAIL` con su identificador y motivo, sin nombres, correos ni detalle. Si el envío falla o la variable falta, el reporte se conserva y el log lo indica. Revisar con:
+
+```sql
+SELECT id,reporter_id,reported_id,conversation_id,message_id,reason,detail,status,created_at FROM student_reports WHERE status<>'closed' ORDER BY created_at;
+-- UPDATE student_reports SET status='reviewing' WHERE id='REPORTE_UUID'::uuid;
+-- UPDATE student_reports SET status='closed' WHERE id='REPORTE_UUID'::uuid;
+```
+
+V14 solo añade tablas. La cola de moderación con responsable y tiempos de respuesta sigue pendiente.
+
+- `POST /api/me/deletion/code` y `POST /api/me/deletion` eliminan la cuenta con un código enviado al correo. Un acuerdo abierto la impide con `409 account.open_deals`, antes de gastar un código. Quien ya no tiene acceso a su correo lo pide desde la recepción pública de soporte.
+- Eliminar retira los avisos en oferta, borra sus fotos del almacenamiento, sesiones, códigos, favoritos, notificaciones y bloqueos, y vacía el perfil. La fila queda como «Cuenta eliminada» con un correo aleatorio, de modo que la dirección puede registrarse otra vez.
+- Se conservan, porque también son el registro de la otra persona: conversaciones y mensajes, acuerdos cerrados, avisos vendidos, comprobantes, reseñas, reportes y tickets. **Su plazo de conservación no está decidido** y requiere aprobación del responsable con asesoría legal (Ley 29733) antes de publicar la política. V15 solo añade una columna y amplía un `CHECK`.
+- `POST /api/me/terms` registra qué versión de los términos aceptó cada estudiante y cuándo; `GET /api/auth/me` indica `terms_version` y `terms_accepted`. El registro puede traer `termsVersion`, que cuenta al comprobar el correo. Hasta aceptar, publicar, editar, contactar, escribir, acordar y reseñar responden `403 terms.acceptance_required`; leer, cerrar lo que ya está abierto, bloquear, reportar, pedir ayuda y eliminar la cuenta no esperan. La versión vigente está en `CurrentTerms` y los clientes la muestran junto al texto: cambiar el texto exige subirla en los tres repositorios. V16 solo añade una tabla y una columna. **El texto legal definitivo sigue pendiente de aprobación.**
+- Entrar no gasta correo. `POST /api/auth/code` y `POST /api/auth/code/verify` desaparecen y la app entra con correo y contraseña, como la web. Un estudiante recibe un código para verificar su correo, y otro solo si recupera el acceso o elimina su cuenta. Quien se registró por código crea su contraseña desde recuperación.
+- La sesión de la app dura 30 días desde su último uso y la de la web sigue en 12 horas. Recuperar la contraseña las cierra todas, también la de un teléfono perdido. V17 solo añade `sessions.renewable`; la restricción de `challenges` sigue admitiendo `login` para poder volver a la versión anterior.
+- Cada cuenta recibe un código por minuto y cinco al día (`auth.code_daily_limit`). En producción, cada conexión puede hacer 30 solicitudes por hora entre registro, reenvío y recuperación (`auth.too_many_codes`).
+
 Los workflows `integration.yml`, `deploy.yml` y `distribute-android.yml` implementan comprobación de los tres repositorios, promoción por commit exacto y distribución QA. Configuración, requisitos y recuperación: [runbook de entrega](docs/release-runbook.md). Los Blueprints en `deploy/` son propuestas para entornos separados: su existencia no acredita recursos desplegados.
 
 El integrador necesita los tres commits publicados y una credencial de lectura para los repositorios privados. Genera un handoff sintético temporal que nunca se publica como artefacto. El contrato, Bruno, Cucumber y los recorridos HTTP se comprueban antes de sellar el candidato. Las entrevistas, auditorías, activación de proveedores y prueba en dispositivo físico se registran solo cuando se realizan.
+
+## Eficiencia 0.10.0
+
+El [plan](docs/efficiency-plan.md), los [resultados y pendientes](docs/rendimiento.md) y la [evaluación nativa](docs/native-evaluation.md) distinguen código comprobado de infraestructura y pruebas físicas pendientes. Este corte aún no está desplegado ni se envió en una nueva QA.
+
+Login usa BCrypt 10, verifica sin retener conexión ni bloquear la cuenta, migra hashes antiguos al entrar y devuelve `student` junto al token/mensaje. Los códigos nuevos usan coste 6 y mantienen cinco intentos/diez minutos. El correo sale después de cerrar la transacción y devolver la conexión al pool. Un fallo de entrega conserva el error 503 y borra el nuevo código, de modo que no consume la espera ni el cupo diario; los códigos anteriores siguen revocados.
+
+Fotos nuevas usan `listing/UUID/full` y `listing/UUID/thumb`, MIME JPEG/PNG real y caché inmutable. Subir no retiene transacción; un fallo de persistencia compensa los objetos. Las fotos sin publicación se limpian después de 24 horas. `R2_PUBLIC_BUCKET` y `MEDIA_URL` habilitan fotos públicas separadas de los comprobantes. `MEDIA_URL` exige además `CLOUDFLARE_ZONE_ID` y `CLOUDFLARE_PURGE_TOKEN`: sin ellos la API no arranca, porque una foto eliminada seguiría servida por el CDN. Sin esas variables sigue funcionando el almacenamiento privado/local. Con `MEDIA_URL`, `GET /api/images/{id}` responde 302 cacheable sin leer la base; los comprobantes nunca están en ese bucket, así que su identificador solo lleva a un 404 del CDN. Por eso `MEDIA_URL` se define cuando la migración de fotos ya terminó. La migración y el orden de activación de clientes están en el runbook. Las cuotas de `upcx.rate-limits.images.limit/window` protegen la carga de fotos.
+
+`GET /api/meta` permite caché pública una hora y varía por idioma; CORS conserva preflight hasta un día. `GET /api/conversations/{id}?include_messages=false` admite `If-None-Match` y devuelve ETag/304 después de autorizar al participante. El validador incluye nombres, foto, disponibilidad, bloqueos y actividad (incluida expiración automática); no usa solo last_activity_at. El detalle incorpora `listing_photo_id`. `POST …/messages?return=message` devuelve el único mensaje entregado y conserva clientId idempotente; omitirlo mantiene la respuesta anterior.
+
+Docker extrae el JAR y entrena CDS durante build, sin servicios externos, sobre el mismo JRE de ejecución; la imagen no se construye si la JVM rechaza el archivo. El adaptador R2 se crea al primer uso. Hikari conserva conexiones inactivas hasta cuatro minutos con mínimo cero; Tomcat limita hilos a 16, con dos de reserva. Las optimizaciones medidas, sus límites y los comandos reproducibles se registran en rendimiento.md.

@@ -12,7 +12,7 @@ import pe.edu.upc.upcx.shared.domain.exceptions.RateLimitExceededException;
 /** A student's budget is shared across sessions and resource ids, independently for each write category. */
 @Component
 public class StudentRateLimiter {
-    public enum Category { MESSAGES, REPORTS, SUPPORT, EVIDENCE }
+    public enum Category { MESSAGES, REPORTS, SUPPORT, EVIDENCE, IMAGES }
     public record Policy(int limit, Duration window) {
         public Policy {
             if (limit < 1 || window.toMillis() < 1) throw new IllegalArgumentException("The request limit and window must be positive");
@@ -29,10 +29,12 @@ public class StudentRateLimiter {
         @Value("${upcx.rate-limits.support.limit:5}") int support,
         @Value("${upcx.rate-limits.support.window:1h}") Duration supportWindow,
         @Value("${upcx.rate-limits.evidence.limit:10}") int evidence,
-        @Value("${upcx.rate-limits.evidence.window:10m}") Duration evidenceWindow) {
+        @Value("${upcx.rate-limits.evidence.window:10m}") Duration evidenceWindow,
+        @Value("${upcx.rate-limits.images.limit:30}") int images,
+        @Value("${upcx.rate-limits.images.window:10m}") Duration imagesWindow) {
         this(Clock.systemUTC(), Map.of(Category.MESSAGES, new Policy(messages, messagesWindow),
             Category.REPORTS, new Policy(reports, reportsWindow), Category.SUPPORT, new Policy(support, supportWindow),
-            Category.EVIDENCE, new Policy(evidence, evidenceWindow)));
+            Category.EVIDENCE, new Policy(evidence, evidenceWindow), Category.IMAGES, new Policy(images, imagesWindow)));
     }
 
     public StudentRateLimiter(Clock clock, Map<Category, Policy> policies) {

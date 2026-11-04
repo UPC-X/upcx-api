@@ -4,7 +4,7 @@ import base64, concurrent.futures, datetime, http.cookiejar, json, os, re, time,
 API=os.getenv('API_URL','http://localhost:8080')
 MAIL=os.getenv('MAILPIT_URL','http://localhost:8025')
 PASSWORD='Synthetic-test-password-2026!'
-PNG=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j6xkAAAAASUVORK5CYII=')
+PNG=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC')
 class Client:
  def __init__(self,kind='mobile'):
   self.kind=kind;self.token=None;self.opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -15,9 +15,13 @@ class Client:
   if headers:h.update(headers)
   data=json.dumps(body).encode() if body is not None else None
   req=urllib.request.Request(API+'/api'+path,data=data,headers=h,method=method or ('POST' if body is not None else 'GET'))
+  wait=None
   try:
    r=self.opener.open(req);code=r.status;data=r.read()
-  except urllib.error.HTTPError as e:code=e.code;data=e.read()
+  except urllib.error.HTTPError as e:code=e.code;data=e.read();wait=e.headers.get('Retry-After')
+  # The account budget is per address and minute: a long run waits it out, as any client would.
+  if code==429 and status!=429 and b'auth.too_many_attempts' in data:
+   time.sleep(int(wait or 60));return self.call(path,body,status,method,headers)
   assert code==status,(path,code,status,data[:300])
   try:
    result=json.loads(data) if data else None
@@ -63,6 +67,7 @@ def account(kind='mobile'):
  result=c.call('/auth/login',{'email':email,'password':PASSWORD});c.token=result.get('token')
  if kind=='web':assert 'token' not in result
  c.me=c.call('/auth/me');c.email=email
+ c.call('/me/terms',{'version':c.me['terms_version']})
  return c
 
 def main():
