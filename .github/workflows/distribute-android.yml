@@ -54,11 +54,12 @@ jobs:
           value = json.load(open('evidence/candidate/candidate.json'))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('mobile_sha=' + value['refs']['mobile']['sha'] + '\n')
-          with open('evidence/release-notes.txt', 'w') as notes:
-              notes.write('UPC-X QA | candidate ' + value['candidate_id'] + '\n')
+          with open('evidence/release-notes.txt', 'w', encoding='utf-8') as notes:
+              notes.write('UPC-X QA, entorno de prueba: usa solo datos inventados.\n')
+              notes.write('Qué recorrer y cómo reportar: https://github.com/UPC-X/report-UPC/blob/main/docs/validacion/guia-verificadores-qa.md\n\n')
+              notes.write('Candidato ' + value['candidate_id'] + '\n')
               for name, ref in value['refs'].items():
                   notes.write(name + ': ' + ref['sha'] + '\n')
-              notes.write('Environment: staging. Test receipts and listings only.\n')
           PY
       - uses: actions/checkout@v4
         with:
