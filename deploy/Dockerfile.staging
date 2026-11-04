@@ -6,7 +6,9 @@ ARG UPCX_WEB_SHA
 RUN --mount=type=secret,id=upcx-web-read-token,required=true node /build/fetch_web_source.mjs
 RUN npm ci && npm run build && node scripts/check-preview-build.mjs
 ARG RENDER_GIT_COMMIT
-RUN node --input-type=module -e 'import {writeFileSync} from "node:fs"; for (const sha of [process.env.RENDER_GIT_COMMIT,process.env.UPCX_WEB_SHA]) { if (!/^[a-f0-9]{40}$/.test(sha || "")) throw new Error("Exact API and web SHAs required"); } writeFileSync("dist/config.json",JSON.stringify({apiBase:""})); writeFileSync("dist/release.json",JSON.stringify({api:process.env.RENDER_GIT_COMMIT,web:process.env.UPCX_WEB_SHA}));'
+# Photos reach the browser from the CDN, without waiting for this service to wake.
+ARG MEDIA_URL
+RUN node --input-type=module -e 'import {writeFileSync} from "node:fs"; for (const sha of [process.env.RENDER_GIT_COMMIT,process.env.UPCX_WEB_SHA]) { if (!/^[a-f0-9]{40}$/.test(sha || "")) throw new Error("Exact API and web SHAs required"); } const media=(process.env.MEDIA_URL||"").replace(/\/$/,""); if (media && !/^https:\/\/[a-zA-Z0-9.-]+$/.test(media)) throw new Error("MEDIA_URL must be an HTTPS origin"); writeFileSync("dist/config.json",JSON.stringify({apiBase:"",...(media?{mediaBase:media}:{})})); writeFileSync("dist/release.json",JSON.stringify({api:process.env.RENDER_GIT_COMMIT,web:process.env.UPCX_WEB_SHA}));'
 
 FROM eclipse-temurin:21-jdk AS api
 RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
