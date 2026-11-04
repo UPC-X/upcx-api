@@ -1,5 +1,7 @@
 # Plan de eficiencia de UPC-X
 
+> **Estado: ejecutado el 3-nov-2026, salvo el Corte F, descartado por sus criterios de salida** ([evaluación](native-evaluation.md)). Producción y staging corren 0.10.0. Los resultados están en [rendimiento.md](rendimiento.md). Este documento se conserva como registro de lo decidido: sus cifras de partida y sus reglas de ejecución son de ese momento.
+
 ## Contexto
 
 Luis notó entre 10 y 20 s al entrar, fotos lentas y el aviso «El servidor tardó demasiado». Pidió un plan para optimizar todas las esperas de la app, por código o con estrategias, **priorizando la eficiencia sobre lo que digan el README o el informe**. Sigue vigente el presupuesto cero: solo planes gratis.

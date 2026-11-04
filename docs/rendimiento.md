@@ -9,7 +9,7 @@ Trabajo del 3-nov-2026. El plan está en [efficiency-plan.md](efficiency-plan.md
 | 0 | Banco Docker reproducible con 0,1 CPU/512 MB, base aislada, 5001 avisos y 20000 mensajes. CI consulta éxito del SHA exacto; cachés y cancelación; reportes de integración solo ante fallo y dos días de retención. El ahorro de minutos Actions debe medirse después de integrar. |
 | A | BCrypt 10 con rehash y dos trabajos concurrentes; validación fuera de transacción y comprobación posterior bajo bloqueo; un reintento de lectura/verificación si otro login rehizo el hash. OTP con coste 6; correo fuera de transacción y conexión; R2 perezoso; mantenimiento diferido; pool de 4 min; Tomcat 16/2; caché meta/CORS/fotos; JAR extraído y CDS entrenado sobre el JRE de ejecución, con un build que falla si la JVM rechaza el archivo. Un fallo de correo no consume la espera ni el cupo diario. |
 | B | JPEG/PNG saneados sin rasterizar, variantes full/thumb, cuotas, carga fuera de bloqueos, compensación y carreras de eliminación/publicación cubiertas. Migrador de fotos preparado y probado con respuestas S3 simuladas. Clientes comprimen y suben anticipadamente dos fotos a la vez. Activación cloud pendiente. |
-| C | GET con presupuesto de 150 s, aviso a los 4 s y precalentamiento compartido antes de escrituras; escrituras sin reintento automático. El monitor externo con horario sigue sin configurar. |
+| C | GET con presupuesto de 150 s, aviso a los 4 s y precalentamiento compartido antes de escrituras; escrituras sin reintento automático. El ping con horario está en cron-job.org para producción desde el 3-nov-2026; el de staging solo se usa durante una ventana de auditoría. |
 | D | Snapshots móviles separados por sesión/origen/idioma, sin mensajes ni comprobantes; apertura y navegación con contenido disponible, validación de sesión en fondo, TTL de 60 s y cambios optimistas. Web con caché en memoria y revalidación. Perfil incluido en login. |
 | E | ETag/304 autorizado para detalle sin mensajes, estado completo y snapshot consistente; expiración actualiza actividad. Mensaje compacto optativo, clientId idempotente y sondeo adaptativo. El SQL medido no justifica cambiar OR por UNION ni retirar COUNT usado por los clientes. |
 | F | Prueba AOT ejecutada y bloqueo de proveedores confirmado. Se conserva la alternativa JVM/CDS; no existe un binario nativo comprobado. Ver [evaluación](native-evaluation.md). |
@@ -50,16 +50,16 @@ El banco crea y borra su propia base y contenedor, no la base de desarrollo. Sin
 
 La extracción y CDS siguen la [documentación de Spring](https://docs.spring.io/spring-boot/3.5/reference/packaging/class-data-sharing.html). La comprobación de Actions usa identidad del repositorio, workflow, evento permitido y head_sha exacto, como permite la [API oficial](https://docs.github.com/en/rest/actions/workflow-runs). Requiere ampliar el token limitado a Actions:read en web/móvil; no se cambió ningún secreto.
 
-## Validación y entrega pendiente
+## Validación local
 
 - Java 21: 299 pruebas de unidad, integración y aceptación aprobadas. `verify` completo, con cobertura, SpotBugs/FindSecBugs y PMD/CPD, terminó con salida 0 en un contenedor Linux Temurin 21 y PostgreSQL aislado, porque SpotBugs tumba la JVM en la computadora Windows donde se trabajó. No se desactivó ningún análisis para ese resultado.
 - Contrato 0.10.0: 57 operaciones, consistentes con Bruno. `smoke.py` y `smoke_mvp.py` aprobaron con validación de respuestas contra el contrato, y `tool/api_smoke.dart` aprobó contra la misma API local.
 - Python: 30 pruebas de scripts aprobadas, incluidas 11 del migrador. No se ejecutó contra R2 ni Neon remotos.
 - Móvil: 307 pruebas, analyzer y formato correctos.
 - Web: 404 pruebas unitarias, build, exclusión de previews y presupuesto de bundle; 234 pruebas de navegador con datos simulados contra el bundle de producción y 12 de preview en desarrollo. Los 18 flujos HTTP reales se comprobaron contra una API local que sirve el mismo bundle, como en CI: 17 aprobaron en la pasada completa y el otro al repetirlo solo, sin que se conservara la causa de su primer fallo. En la computadora usada, el navegador de pruebas sufre caídas nativas de vez en cuando; una repetición en serie quedó invalidada por una de ellas. La corrida de integración debe confirmarlos antes de desplegar.
-- Landing: 4 pruebas del formulario de soporte y sintaxis de sus scripts comprobadas. Publicar GitHub Pages requiere el OK de Luis.
+- Landing: 4 pruebas del formulario de soporte y sintaxis de sus scripts comprobadas. Publicada el 3-nov-2026.
 
-Antes de desplegar: finalizar QA (9) y recibir el OK de Luis; comprobar CI de cada SHA exacto. Antes de la URL directa de fotos: DNS, buckets y credenciales, ventana de mantenimiento, migrar todas las fotos (incluidas claves nuevas todavía privadas), reiniciar la API con bucket público y después activar `mediaBase`/`MEDIA_URL` en clientes. Los comprobantes permanecen privados. Ver [runbook](release-runbook.md).
+El orden para desplegar y para activar la URL directa de fotos está en el [runbook](release-runbook.md). Los comprobantes permanecen privados.
 
 ## Resultados en staging
 
@@ -67,13 +67,31 @@ Antes de desplegar: finalizar QA (9) y recibir el OK de Luis; comprobar CI de ca
 
 | Medida | Resultado | Meta |
 |---|---:|---:|
-| Despertar tras 21 min sin tráfico, una medición | 94,38 s (antes 124 s) | Menos de 50 s: **no cumple** |
+| Despertar tras 21 min sin tráfico, sin las opciones de la JVM | 94,38 s (antes 124 s) | Menos de 50 s: no cumple |
+| Despertar tras 23 min sin tráfico, con las opciones de la JVM, una medición | 36,35 s | Menos de 50 s: cumple |
 | Login con cuenta inexistente, servidor despierto | 0,65–0,95 s | Menos de 1,5 s |
-| Primer login tras despertar, cuenta inexistente | 2,65 s | Sin meta propia |
+| Primer login tras despertar, cuenta inexistente | 2,23 s (antes 2,65 s) | Sin meta propia |
 | Foto por `media-staging` | `MISS` y luego `HIT`, `immutable` | `HIT` |
 
-Se migraron 18 fotos (36 variantes) y ningún comprobante quedó en el bucket público. Las claves sin extensión requieren una regla de caché en Cloudflare, y `curl -I` no sirve para comprobarla: responde `DYNAMIC`. Guardar variables y reanudar el servicio en Render no las aplicó; hubo que volver a desplegar el candidato. Sin probar: purga al eliminar una cuenta y producción.
+Se migraron 18 fotos (36 variantes) y ningún comprobante quedó en el bucket público. Las claves sin extensión requieren una regla de caché en Cloudflare, y `curl -I` no sirve para comprobarla: responde `DYNAMIC`. Guardar variables y reanudar el servicio en Render no las aplicó; hubo que volver a desplegar el candidato. Sin probar: purga al eliminar una cuenta.
 
 En un teléfono con la QA (10), el catálogo abrió desde disco en modo avión real. El botón Publicar se usó en dos publicaciones, sin cronometrar.
 
-Pendientes: revisión de los verificadores, purga real y migración de producción. Ni el presupuesto de horas ni las metas se consideran satisfechos sin medirlos.
+**Por qué mejoró el despertar:** los servicios de Render ya existían y conservaban una versión anterior de `JAVA_TOOL_OPTIONS`, sin `TieredStopAtLevel=1`, `Xss512k` ni inicialización diferida. Los archivos `deploy/*.yaml` no se aplican solos a un servicio creado. Con las opciones, Spring pasó de unos 60 s a 26,5 s en el despertar de staging y a 27,6 s en el despliegue de producción. Es una sola medición de despertar: la CPU compartida de Render puede variar.
+
+Las fotos tampoco se servían directas: la QA se compilaba sin `MEDIA_URL` y las dos webs no tenían `mediaBase`, así que cada foto pasaba por la API y esperaba su despertar. Corregido en `distribute-android.yml`, `deploy/Dockerfile.staging` y las variables de `upcx-web`.
+
+## Producción
+
+3 de noviembre de 2026, con respaldo Neon `backup-production-20261103` y OK del titular. El migrador necesita una columna de V15, así que el orden real fue desplegar, parar la API y migrar: 3 fotos y 6 variantes en `upcx-public`, sin comprobantes. Después se activaron `MEDIA_URL` y el candidato 41755710498.
+
+| Comprobación | Resultado |
+|---|---|
+| Esquema | V19, sin migraciones pendientes |
+| Foto por `media` | 302 desde la API; `MISS` y luego `HIT`, `immutable` |
+| Arranque de Spring con las opciones | 27,6 s, antes 64 s |
+| Login con cuenta inexistente, servidor recién desplegado | 1,32–2,72 s |
+| Web `/assets` | `immutable`; `config.json` con `no-store` y `mediaBase` |
+| Cabeceras de la web | HSTS, `X-Frame-Options` y `Referrer-Policy` |
+
+Sin comprobar en producción: entrega real de correo tras mover el DNS y una sesión completa, porque en producción no se hacen pruebas con datos. Pendientes en cualquier entorno: revisión de los verificadores, purga real de una foto eliminada y las metas de la QA en otros teléfonos. M-05 sigue abierto por el cupo de correo y el servidor gratuito, que aún tarda en despertar fuera del horario del ping.
