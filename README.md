@@ -19,7 +19,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 ## Contrato y operaciones
 
-[OpenAPI 0.10.0](docs/openapi.json) incluye 57 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
+[OpenAPI 0.11.0](docs/openapi.json) incluye 59 operaciones con cuerpos, respuestas, errores y autenticación, descritas en inglés. `/api/docs` muestra el mismo contrato en el navegador, solo para lectura. Colección local: `bruno/`, con una petición por operación agrupada por flujo; sus scripts encadenan token, aviso, conversación y acuerdo. Usarla solo con el entorno `Local`.
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.

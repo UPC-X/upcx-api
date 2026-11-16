@@ -2,7 +2,7 @@ package pe.edu.upc.upcx.media.domain.model.valueobjects;
 
 /** Listing photos are public; payment receipts are private to the participants of their deal. */
 public enum ImagePurpose {
-    LISTING("listing"), PAYMENT_EVIDENCE("payment_evidence");
+    LISTING("listing"), PAYMENT_EVIDENCE("payment_evidence"), CHAT_PHOTO("chat_photo");
 
     private final String value;
 

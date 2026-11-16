@@ -1,0 +1,19 @@
+meta {
+  name: Message photo
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/messages/{{photoMessageId}}/photo
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Solo la abren el comprador y el vendedor de la conversación. Ejecutar antes `Send photo`.
+}

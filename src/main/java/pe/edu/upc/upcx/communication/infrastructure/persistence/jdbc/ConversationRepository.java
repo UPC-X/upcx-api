@@ -25,7 +25,7 @@ public class ConversationRepository {
     }
 
     public Optional<Message> delivery(UUID conversationId, UUID sender, UUID clientId) {
-        return db.sql("SELECT id,conversation_id,sender_id,content,client_id FROM messages WHERE conversation_id=? AND sender_id=? AND client_id=?")
+        return db.sql("SELECT id,conversation_id,sender_id,content,client_id,image_id,reply_to_id FROM messages WHERE conversation_id=? AND sender_id=? AND client_id=?")
             .params(conversationId, sender, clientId).query(Message.class).optional();
     }
 
@@ -34,6 +34,18 @@ public class ConversationRepository {
             .params(messageId, conversationId, sender).query(Boolean.class).single();
     }
 
+    public boolean hasMessage(UUID conversationId, UUID messageId) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM messages WHERE id=? AND conversation_id=?)")
+            .params(messageId, conversationId).query(Boolean.class).single();
+    }
+
+    /** The photo of a message and the conversation it was sent to, if the message carries one. */
+    public Optional<PhotoOfMessage> photo(UUID messageId) {
+        return db.sql("SELECT conversation_id,image_id FROM messages WHERE id=? AND image_id IS NOT NULL")
+            .param(messageId).query(PhotoOfMessage.class).optional();
+    }
+    public record PhotoOfMessage(UUID conversationId, UUID imageId) {}
+
     /** A buyer has one conversation per listing; contacting the seller again reuses it. */
     public void openIfAbsent(UUID id, UUID listingId, UUID buyerId) {
         db.sql("INSERT INTO conversations(id,listing_id,buyer_id) VALUES (?,?,?) ON CONFLICT (listing_id,buyer_id) DO NOTHING")
@@ -41,8 +53,9 @@ public class ConversationRepository {
     }
 
     public void insert(Message message) {
-        db.sql("INSERT INTO messages(id,conversation_id,sender_id,content,client_id) VALUES (?,?,?,?,?)")
-            .params(message.id(), message.conversationId(), message.senderId(), message.content(), message.clientId()).update();
+        db.sql("INSERT INTO messages(id,conversation_id,sender_id,content,client_id,image_id,reply_to_id) VALUES (?,?,?,?,?,?,?)")
+            .params(java.util.Arrays.asList(message.id(), message.conversationId(), message.senderId(), message.content(), message.clientId(),
+                message.imageId(), message.replyToId())).update();
     }
 
     public java.util.Map<String,Object> message(UUID id) {

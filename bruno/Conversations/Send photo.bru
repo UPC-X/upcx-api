@@ -1,0 +1,32 @@
+meta {
+  name: Send photo
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/photos
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:multipart-form {
+  file: @file()
+  caption: Así está el libro
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("photoMessageId", res.getBody().id);
+}
+
+docs {
+  Elegir en `file` una imagen JPEG o PNG sintética. `caption`, `clientId` y `replyTo` son opcionales.
+}
