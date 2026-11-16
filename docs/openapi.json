@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body. Every response carries X-Request-Id, the id the API writes on its log lines for that call; quote it when reporting a problem. /api/docs shows this document in the browser, read-only."
   },
   "servers": [
@@ -473,6 +473,12 @@
             "format": "uuid",
             "nullable": true,
             "description": "Optional retry key per sender and conversation. Repeating it with the same content keeps a single message; with different content the API answers 409."
+          },
+          "replyTo": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Message of the same conversation this one answers. One from another conversation answers 400 message.reply_invalid."
           }
         }
       },
@@ -1109,7 +1115,8 @@
           "last_message_at",
           "unread_count",
           "contact_closed",
-          "blocked_by_me"
+          "blocked_by_me",
+          "last_message_has_photo"
         ],
         "properties": {
           "id": {
@@ -1145,7 +1152,7 @@
             "type": "string",
             "nullable": true,
             "maxLength": 2000,
-            "description": "Content of the latest message, or null when there are none."
+            "description": "Content of the latest message, or null when there are none. Empty when it is a photo without a caption."
           },
           "last_message_at": {
             "type": "string",
@@ -1164,6 +1171,10 @@
           "blocked_by_me": {
             "type": "boolean",
             "description": "True when the signed-in student blocked the counterpart."
+          },
+          "last_message_has_photo": {
+            "type": "boolean",
+            "description": "True when the latest message carries a photo."
           }
         }
       },
@@ -1175,7 +1186,9 @@
           "sender_id",
           "content",
           "created_at",
-          "client_id"
+          "client_id",
+          "image_id",
+          "reply_to_id"
         ],
         "properties": {
           "id": {
@@ -1192,7 +1205,8 @@
           },
           "content": {
             "type": "string",
-            "maxLength": 2000
+            "maxLength": 2000,
+            "description": "Words of the message; empty for a photo sent without a caption."
           },
           "created_at": {
             "type": "string",
@@ -1203,6 +1217,18 @@
             "format": "uuid",
             "nullable": true,
             "description": "Retry key sent by the client; null for messages without one."
+          },
+          "image_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Set when the message carries a photo. Read it with GET /messages/{id}/photo; it is not reachable through /images/{image_id}."
+          },
+          "reply_to_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Message of the same conversation this one answers."
           }
         }
       },
@@ -4146,6 +4172,168 @@
           }
         },
         "description": "Participants only. Returns up to limit messages in stable ascending order (created_at,id), after the exclusive cursor after. Without a cursor it starts from the oldest. It does not mark the thread as read."
+      }
+    },
+    "/conversations/{id}/photos": {
+      "post": {
+        "summary": "Send a photo as a participant",
+        "operationId": "post_conversations_id_photos",
+        "tags": [
+          "Conversations"
+        ],
+        "description": "A private photo for the conversation, with an optional caption. JPEG/PNG up to 5 MB and 20 megapixels; re-encoded without metadata and reduced to 1600 px on its longest side. clientId works as in messages: a retry keeps a single message and stores no second image; reusing the key of a text message answers 409. A block in either direction answers 403 contact.closed. Counts against both the per-student message budget and the image budget.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Optional words shown with the photo."
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Optional retry key per sender and conversation."
+                  },
+                  "replyTo": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Message of the same conversation this photo answers."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The delivered message, or the original delivery of a retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageRecord"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/messages/{id}/photo": {
+      "get": {
+        "summary": "Download the photo of a message as a participant",
+        "operationId": "get_messages_id_photo",
+        "tags": [
+          "Conversations"
+        ],
+        "description": "Requires the buyer's or seller's session of the conversation. A message without a photo answers 404. The same image is not reachable through /images/{image_id}.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private sanitized JPEG or PNG; never stored in the public bucket.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/conversations/{id}/deal": {

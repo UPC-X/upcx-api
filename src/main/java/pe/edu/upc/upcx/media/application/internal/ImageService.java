@@ -70,6 +70,18 @@ public class ImageService {
         finally { full.close(); if (small != full) small.close(); }
     }
 
+    /** A private image with no thumbnail, reduced so its longest side fits {@code maxSide}. */
+    public Image prepareScaled(UUID owner, MultipartFile file, ImagePurpose purpose, int maxSide) {
+        var full = sanitize(file, maxSide);
+        var image = Image.upload(owner, purpose, full.contentType());
+        try {
+            storage.put(image.objectKey(), full.path(), full.contentType());
+            return image;
+        } catch (IOException e) { discard(image); throw unavailable(e); }
+        catch (RuntimeException e) { discard(image); throw e; }
+        finally { full.close(); }
+    }
+
     /** Insert in the caller's transaction; a failed commit also removes uploaded objects. */
     public Image attach(Image image) {
         images.insert(image);

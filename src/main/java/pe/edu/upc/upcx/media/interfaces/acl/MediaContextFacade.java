@@ -9,7 +9,7 @@ import pe.edu.upc.upcx.media.infrastructure.persistence.jdbc.ImageRepository;
 import pe.edu.upc.upcx.media.domain.model.aggregates.Image;
 import pe.edu.upc.upcx.shared.domain.exceptions.DomainException;
 
-/** Photos for the marketplace and private receipts for transactions. */
+/** Photos for the marketplace, private receipts for transactions and private photos for conversations. */
 @Service
 public class MediaContextFacade {
     private final ImageService images;
@@ -26,6 +26,18 @@ public class MediaContextFacade {
     /** Stores a receipt within the caller's transaction; the object is deleted again if it rolls back. */
     public UUID storePaymentEvidence(UUID author, MultipartFile file) {
         return images.save(author, file, ImagePurpose.PAYMENT_EVIDENCE).id();
+    }
+
+    /** A chat photo is stored before the message's transaction, scaled to what a phone screen shows. */
+    public PreparedImage prepareChatPhoto(UUID author, MultipartFile file) {
+        return new PreparedImage(images.prepareScaled(author, file, ImagePurpose.CHAT_PHOTO, 1600));
+    }
+
+    public UUID attach(PreparedImage prepared) { return images.attach(prepared.image).id(); }
+
+    public ImageContent chatPhoto(UUID imageId) {
+        var object = images.content(images.find(imageId, ImagePurpose.CHAT_PHOTO));
+        return new ImageContent(object.stream(), object.length(), object.contentType());
     }
 
     public PreparedImage preparePaymentEvidence(UUID author, MultipartFile file) {
