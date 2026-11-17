@@ -69,6 +69,18 @@ public class ConversationController {
         var sent = commands.postPhoto(sender, id, file, caption, clientId, replyTo);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(commands.deliveredMessage(sent));
     }
+    /** A voice note recorded in the app; its length in milliseconds, the retry id and the answered message go next to the file. */
+    @PostMapping(value="/conversations/{id}/voice-notes", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<?> voice(HttpServletRequest req, @PathVariable UUID id, @RequestParam("file") MultipartFile file,
+        @RequestParam int durationMs, @RequestParam(required=false) UUID clientId, @RequestParam(required=false) UUID replyTo) {
+        var sender = iam.currentStudentWithTerms(req); limits.require(sender, Category.MESSAGES); limits.require(sender, Category.IMAGES);
+        var sent = commands.postVoice(sender, id, file, durationMs, clientId, replyTo);
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(commands.deliveredMessage(sent));
+    }
+    @GetMapping("/messages/{id}/voice") ResponseEntity<InputStreamResource> voice(HttpServletRequest req, @PathVariable UUID id) {
+        var voice = commands.voice(iam.currentStudentId(req), id);
+        return ImageResponses.image(voice.stream(), voice.length(), voice.contentType(), true);
+    }
     @GetMapping("/messages/{id}/photo") ResponseEntity<InputStreamResource> photo(HttpServletRequest req, @PathVariable UUID id) {
         var photo = commands.photo(iam.currentStudentId(req), id);
         return ImageResponses.image(photo.stream(), photo.length(), photo.contentType(), true);

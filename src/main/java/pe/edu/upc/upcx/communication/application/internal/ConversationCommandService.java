@@ -57,7 +57,8 @@ public class ConversationCommandService {
         var conversation = lockedParticipant(sender, conversationId);
         var previous = delivered(conversationId, sender, clientId);
         if (previous != null) {
-            if (previous.imageId() != null || !previous.content().equals(content.strip())) throw DomainException.conflict("message.client_id_reused");
+            if (previous.imageId() != null || previous.voiceNoteId() != null || !previous.content().equals(content.strip()))
+                throw DomainException.conflict("message.client_id_reused");
             return previous.id();
         }
         // After the retry check: a message delivered before the block still answers its own retry.
@@ -101,6 +102,43 @@ public class ConversationCommandService {
         } catch (RuntimeException e) { media.discard(prepared); throw e; }
     }
 
+    /**
+     * A voice note sent to the conversation. Like a photo, it is stored before the transaction that writes the message
+     * and removed again if that transaction does not commit; its retry answers with the same message.
+     */
+    public UUID postVoice(UUID sender, UUID conversationId, MultipartFile file, int durationMs, UUID clientId, UUID replyTo) {
+        var retried = inTransaction(() -> {
+            var conversation = lockedParticipant(sender, conversationId);
+            var previous = delivered(conversationId, sender, clientId);
+            if (previous != null) return requireVoiceRetry(previous);
+            blocks.requireContactOpen(conversation.buyerId(), conversation.sellerId());
+            requireReplyTarget(conversationId, replyTo);
+            return null;
+        });
+        if (retried != null) return retried;
+        var prepared = media.prepareVoiceNote(sender, file, durationMs);
+        try {
+            return inTransaction(() -> {
+                var conversation = lockedParticipant(sender, conversationId);
+                var previous = delivered(conversationId, sender, clientId);
+                if (previous != null) { media.discard(prepared); return requireVoiceRetry(previous); }
+                blocks.requireContactOpen(conversation.buyerId(), conversation.sellerId());
+                requireReplyTarget(conversationId, replyTo);
+                var message = Message.voice(conversationId, sender, media.attach(prepared), clientId, replyTo);
+                conversations.insert(message);
+                conversations.recordActivity(conversationId);
+                return message.id();
+            });
+        } catch (RuntimeException e) { media.discard(prepared); throw e; }
+    }
+
+    /** The voice note of a message, for the two students of its conversation only. */
+    public pe.edu.upc.upcx.media.interfaces.acl.AudioContent voice(UUID student, UUID messageId) {
+        var voice = conversations.voice(messageId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
+        participant(student, voice.conversationId());
+        return media.voiceNote(voice.voiceNoteId());
+    }
+
     /** The photo of a message, for the two students of its conversation only. */
     public pe.edu.upc.upcx.media.interfaces.acl.ImageContent photo(UUID student, UUID messageId) {
         var photo = conversations.photo(messageId).orElseThrow(() -> DomainException.notFound("resource.not_found"));
@@ -110,6 +148,11 @@ public class ConversationCommandService {
 
     private Message delivered(UUID conversationId, UUID sender, UUID clientId) {
         return clientId == null ? null : conversations.delivery(conversationId, sender, clientId).orElse(null);
+    }
+
+    private static UUID requireVoiceRetry(Message previous) {
+        if (previous.voiceNoteId() == null) throw DomainException.conflict("message.client_id_reused");
+        return previous.id();
     }
 
     private static UUID requirePhotoRetry(Message previous) {

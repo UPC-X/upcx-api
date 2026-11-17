@@ -3,6 +3,7 @@ package pe.edu.upc.upcx.transactions.infrastructure.persistence.jdbc;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,10 +23,13 @@ public class DealRepository {
 
     public DealRepository(JdbcClient db) { this.db = db; }
 
-    /** Agreed deals without any delivery confirmation whose meeting is older than the cutoff, oldest meeting first. */
+    /**
+     * Agreed deals without any delivery confirmation whose meeting (or, without one, whose agreement) is older than the
+     * cutoff, oldest first.
+     */
     public List<DealReference> unconfirmedMeetingsBefore(OffsetDateTime cutoff) {
         return db.sql("SELECT id,conversation_id FROM deals WHERE status='agreed' AND NOT buyer_confirmed AND NOT seller_confirmed"
-                + " AND meeting_at<? ORDER BY meeting_at,id")
+                + " AND COALESCE(meeting_at,agreed_at)<? ORDER BY COALESCE(meeting_at,agreed_at),id")
             .param(cutoff).query(DealReference.class).list();
     }
 
@@ -85,9 +89,9 @@ public class DealRepository {
         var steps = deal.takeEvents();
         if (steps.isEmpty()) return;
         var t = deal.terms();
-        db.sql("UPDATE deals SET price=?,campus=?,meeting_point=?,meeting_at=?,revision=?,status=?,buyer_accepted=?,seller_accepted=?,buyer_confirmed=?,seller_confirmed=?,updated_at=clock_timestamp() WHERE id=?")
+        db.sql("UPDATE deals SET price=?,campus=?,meeting_point=?,meeting_at=?,revision=?,status=?,buyer_accepted=?,seller_accepted=?,buyer_confirmed=?,seller_confirmed=?,agreed_at=?,updated_at=clock_timestamp() WHERE id=?")
             .params(t.price(), t.campus(), t.meetingPoint(), t.meetingAt(), deal.revision(), deal.status().value(), deal.buyerAccepted(), deal.sellerAccepted(),
-                deal.buyerConfirmed(), deal.sellerConfirmed(), deal.id()).update();
+                deal.buyerConfirmed(), deal.sellerConfirmed(), deal.agreedAt() == null ? null : deal.agreedAt().atOffset(ZoneOffset.UTC), deal.id()).update();
         append(steps);
     }
 
@@ -101,8 +105,9 @@ public class DealRepository {
     private static Deal deal(ResultSet rs, int row) throws SQLException {
         var terms = new DealTerms(rs.getBigDecimal("price"), rs.getString("campus"), rs.getString("meeting_point"),
             rs.getObject("meeting_at", OffsetDateTime.class));
+        var agreedAt = rs.getObject("agreed_at", OffsetDateTime.class);
         return new Deal(rs.getObject("id", UUID.class), rs.getObject("conversation_id", UUID.class), rs.getObject("proposer_id", UUID.class), terms,
             rs.getInt("revision"), DealStatus.of(rs.getString("status")), rs.getBoolean("buyer_accepted"), rs.getBoolean("seller_accepted"),
-            rs.getBoolean("buyer_confirmed"), rs.getBoolean("seller_confirmed"));
+            rs.getBoolean("buyer_confirmed"), rs.getBoolean("seller_confirmed"), agreedAt == null ? null : agreedAt.toInstant());
     }
 }

@@ -1,0 +1,32 @@
+meta {
+  name: Send voice note
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/conversations/{{conversationId}}/voice-notes
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:multipart-form {
+  file: @file()
+  durationMs: 3000
+}
+
+script:post-response {
+  if (res.getStatus() === 200) bru.setVar("voiceMessageId", res.getBody().id);
+}
+
+docs {
+  Elegir en `file` un audio sintético MP4 (AAC), WebM u Ogg de hasta 2 MB. `clientId` y `replyTo` son opcionales.
+}

@@ -13,11 +13,11 @@ import pe.edu.upc.upcx.transactions.domain.model.valueobjects.DealTerms;
 import pe.edu.upc.upcx.transactions.domain.model.valueobjects.Participant;
 
 /**
- * A meeting the buyer and the seller coordinate in their conversation. Both accept the terms to agree it, which
- * reserves a single item; both confirm the delivery to complete it, which sells that item. Either may cancel it until
- * it is completed, or report that the other did not come; the system cancels it when nobody confirms the delivery long
- * after the meeting. Every change records the step that caused it, and a closed deal stays in the conversation as
- * history.
+ * A sale the buyer and the seller close in their conversation. Both accept the terms to agree it, which reserves a
+ * single item; both confirm the delivery to complete it, which sells that item. Either may cancel it until it is
+ * completed or, when they set a meeting time, report that the other did not come; the system cancels it when nobody
+ * confirms the delivery long after the meeting or, without one, long after they agreed. Every change records the step
+ * that caused it, and a closed deal stays in the conversation as history.
  */
 public class Deal {
     private final UUID id;
@@ -30,20 +30,22 @@ public class Deal {
     private boolean sellerAccepted;
     private boolean buyerConfirmed;
     private boolean sellerConfirmed;
+    private Instant agreedAt;
     private final List<DealEvent> events = new ArrayList<>();
 
     public Deal(UUID id, UUID conversationId, UUID proposerId, DealTerms terms, int revision, DealStatus status,
-                boolean buyerAccepted, boolean sellerAccepted, boolean buyerConfirmed, boolean sellerConfirmed) {
+                boolean buyerAccepted, boolean sellerAccepted, boolean buyerConfirmed, boolean sellerConfirmed, Instant agreedAt) {
         this.id = id; this.conversationId = conversationId; this.proposerId = proposerId; this.terms = terms;
         this.revision = revision; this.status = status;
         this.buyerAccepted = buyerAccepted; this.sellerAccepted = sellerAccepted;
         this.buyerConfirmed = buyerConfirmed; this.sellerConfirmed = sellerConfirmed;
+        this.agreedAt = agreedAt;
     }
 
     /** Whoever proposes accepts their own terms; the counterpart still has to. */
     public static Deal propose(UUID conversationId, Participant proposer, DealTerms terms) {
         var deal = new Deal(UUID.randomUUID(), conversationId, proposer.id(), terms, 1, DealStatus.PROPOSED,
-            proposer.buyer(), !proposer.buyer(), false, false);
+            proposer.buyer(), !proposer.buyer(), false, false, null);
         deal.record(proposer, DealEventType.PROPOSED, null);
         return deal;
     }
@@ -60,6 +62,7 @@ public class Deal {
         this.terms = terms;
         revision++;
         status = DealStatus.PROPOSED;
+        agreedAt = null;
         buyerAccepted = by.buyer();
         sellerAccepted = !by.buyer();
         record(by, DealEventType.REVISED, null);
@@ -87,12 +90,13 @@ public class Deal {
     /** Records one participant's acceptance. Returns whether both have now accepted, which agrees the deal. */
     public boolean accept(Participant by, Instant now) {
         ensureAwaitingAcceptance();
-        if (terms.meetingAt().toInstant().isBefore(now)) throw DomainException.conflict("deal.meeting_passed");
+        if (terms.hasMeetingTime() && terms.meetingAt().toInstant().isBefore(now)) throw DomainException.conflict("deal.meeting_passed");
         if (by.buyer() ? buyerAccepted : sellerAccepted) return false;
         if (by.buyer()) buyerAccepted = true; else sellerAccepted = true;
         record(by, DealEventType.ACCEPTED, null);
         if (!buyerAccepted || !sellerAccepted) return false;
         status = DealStatus.AGREED;
+        agreedAt = now;
         return true;
     }
 
@@ -114,24 +118,27 @@ public class Deal {
 
     /**
      * A participant who waited at the meeting point declares that the other did not come. The declaration closes the
-     * deal once the waiting time after the meeting is over, and never after someone declared the delivery.
+     * deal once the waiting time after the meeting is over, and never after someone declared the delivery. Without a
+     * meeting time nobody can tell who failed to come, so such a deal is only cancelled.
      */
     public void reportNoShow(Participant by, Instant now, Duration waitingTime) {
         ensureAgreed();
         if (buyerConfirmed || sellerConfirmed) throw DomainException.conflict("deal.no_show_after_delivery");
+        if (!terms.hasMeetingTime()) throw DomainException.conflict("deal.no_show_without_time");
         if (now.isBefore(terms.meetingAt().toInstant().plus(waitingTime))) throw DomainException.conflict("deal.no_show_too_early");
         status = DealStatus.NO_SHOW;
         record(by, DealEventType.NO_SHOW_REPORTED, null);
     }
 
     /**
-     * An agreed deal that nobody confirmed once the grace time after the meeting is over is cancelled by the system, so
-     * its reservation does not hold the listing forever. A single confirmation keeps it open: the other participant can
-     * still confirm or cancel. Returns whether this call cancelled the deal.
+     * An agreed deal that nobody confirmed once the grace time after the meeting (or, without one, after the agreement)
+     * is over is cancelled by the system, so its reservation does not hold the listing forever. A single confirmation
+     * keeps it open: the other participant can still confirm or cancel. Returns whether this call cancelled the deal.
      */
     public boolean expire(Instant now, Duration graceTime) {
         if (status != DealStatus.AGREED || buyerConfirmed || sellerConfirmed) return false;
-        if (!now.isAfter(terms.meetingAt().toInstant().plus(graceTime))) return false;
+        var since = terms.hasMeetingTime() ? terms.meetingAt().toInstant() : agreedAt;
+        if (since == null || !now.isAfter(since.plus(graceTime))) return false;
         status = DealStatus.CANCELLED;
         events.add(DealEvent.of(id, null, DealEventType.EXPIRED, null));
         return true;
@@ -171,4 +178,5 @@ public class Deal {
     public boolean sellerAccepted() { return sellerAccepted; }
     public boolean buyerConfirmed() { return buyerConfirmed; }
     public boolean sellerConfirmed() { return sellerConfirmed; }
+    public Instant agreedAt() { return agreedAt; }
 }

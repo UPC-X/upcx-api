@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body. Every response carries X-Request-Id, the id the API writes on its log lines for that call; quote it when reporting a problem. /api/docs shows this document in the browser, read-only."
   },
   "servers": [
@@ -486,9 +486,7 @@
         "type": "object",
         "required": [
           "price",
-          "campus",
-          "meetingPoint",
-          "meetingAt"
+          "campus"
         ],
         "properties": {
           "price": {
@@ -508,12 +506,15 @@
           },
           "meetingPoint": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "nullable": true,
+            "description": "Optional: students may settle the place in their chat. Blank counts as none."
           },
           "meetingAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true,
+            "description": "Optional: without a time the deal cannot be reported as a no-show and expires seven days after both accept it."
           }
         }
       },
@@ -1154,7 +1155,8 @@
           "unread_count",
           "contact_closed",
           "blocked_by_me",
-          "last_message_has_photo"
+          "last_message_has_photo",
+          "last_message_has_voice"
         ],
         "properties": {
           "id": {
@@ -1213,6 +1215,10 @@
           "last_message_has_photo": {
             "type": "boolean",
             "description": "True when the latest message carries a photo."
+          },
+          "last_message_has_voice": {
+            "type": "boolean",
+            "description": "True when the latest message is a voice note."
           }
         }
       },
@@ -1226,7 +1232,9 @@
           "created_at",
           "client_id",
           "image_id",
-          "reply_to_id"
+          "reply_to_id",
+          "voice_note_id",
+          "voice_duration_ms"
         ],
         "properties": {
           "id": {
@@ -1267,6 +1275,17 @@
             "format": "uuid",
             "nullable": true,
             "description": "Message of the same conversation this one answers."
+          },
+          "voice_note_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Set when the message is a voice note. Hear it with GET /messages/{id}/voice."
+          },
+          "voice_duration_ms": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Length of the voice note in milliseconds."
           }
         }
       },
@@ -1317,11 +1336,13 @@
           },
           "meeting_point": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "nullable": true
           },
           "meeting_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true
           },
           "buyer_accepted": {
             "type": "boolean"
@@ -1365,6 +1386,12 @@
             "type": "string",
             "format": "date-time",
             "description": "Time of the latest step on the deal."
+          },
+          "agreed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When both participants accepted the current terms; null while proposed."
           },
           "holds_reservation": {
             "type": "boolean",
@@ -1433,11 +1460,13 @@
           },
           "meeting_point": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "nullable": true
           },
           "meeting_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true
           },
           "buyer_accepted": {
             "type": "boolean"
@@ -1481,6 +1510,12 @@
             "type": "string",
             "format": "date-time",
             "description": "Time of the latest step on the deal."
+          },
+          "agreed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When both participants accepted the current terms; null while proposed."
           },
           "holds_reservation": {
             "type": "boolean",
@@ -2105,7 +2140,8 @@
           },
           "meeting_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Fecha del encuentro; si el trato no fijó hora, la fecha en que ambos lo acordaron."
           },
           "counterpart_name": {
             "type": "string"
@@ -5980,6 +6016,176 @@
           }
         },
         "description": "Session required. Your own account answers 403 report.self. Without a conversation the student must have an active account; with one, it must be shared with them, and a message must be theirs (404 otherwise). Each student keeps at most one open or reviewing report per person (409 report.person_already_open); after it closes they can report again. The reported student is not told, and nothing is sanctioned automatically. Shares its budget with listing reports: 5 requests/hour by default."
+      }
+    },
+    "/conversations/{id}/voice-notes": {
+      "post": {
+        "summary": "Send a voice note as a participant",
+        "operationId": "post_conversations_id_voice_notes",
+        "tags": [
+          "Conversations"
+        ],
+        "description": "A private voice note recorded in the app, without words. MP4 (AAC), WebM or Ogg audio up to 2 MB, detected from its bytes; durationMs is the recorded length, between 500 and 120000. clientId works as in messages: a retry keeps a single message and stores no second note; reusing the key of a text or photo message answers 409. A block in either direction answers 403 contact.closed. Counts against both the per-student message budget and the upload budget.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "durationMs"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 500,
+                    "maximum": 120000,
+                    "description": "Recorded length in milliseconds, shown before playing."
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Optional retry key per sender and conversation."
+                  },
+                  "replyTo": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Message of the same conversation this voice note answers."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The delivered message, or the original delivery of a retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageRecord"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/messages/{id}/voice": {
+      "get": {
+        "summary": "Download the voice note of a message as a participant",
+        "operationId": "get_messages_id_voice",
+        "tags": [
+          "Conversations"
+        ],
+        "description": "Requires the buyer's or seller's session of the conversation. A message without a voice note answers 404.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private audio in the container detected at upload; never stored in the public bucket.",
+            "content": {
+              "audio/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/ogg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     }
   }
