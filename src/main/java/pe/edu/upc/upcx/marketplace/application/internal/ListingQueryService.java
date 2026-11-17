@@ -4,7 +4,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pe.edu.upc.upcx.marketplace.application.internal.outboundservices.SellerReputations;
 import pe.edu.upc.upcx.marketplace.domain.model.queries.SearchListingsQuery;
@@ -45,14 +44,11 @@ public class ListingQueryService {
     private final Messages messages;
     private final SellerReputations reputations;
 
-    @Autowired
     public ListingQueryService(ListingQueryRepository listings, Messages messages, SellerReputations reputations) {
         this.listings = listings;
         this.messages = messages;
         this.reputations = reputations;
     }
-
-    public ListingQueryService(ListingQueryRepository listings, Messages messages) { this(listings, messages, null); }
 
     public CatalogPage search(SearchListingsQuery query) { return withReputation(listings.search(query)); }
     public CatalogPage search(UUID viewer, SearchListingsQuery query, UUID sellerId) { return withReputation(listings.search(viewer, query, sellerId)); }
@@ -63,7 +59,7 @@ public class ListingQueryService {
 
     /** Every listing a buyer browses says how its seller has done: rating, reviews and sales, zero when there are none yet. */
     private List<Map<String,Object>> withReputation(List<Map<String,Object>> items) {
-        if (reputations == null || items.isEmpty()) return items;
+        if (items.isEmpty()) return items;
         var bySeller = reputations.of(items.stream().map(item -> (UUID) item.get("seller_id")).toList());
         for (var item : items) {
             var reputation = bySeller.getOrDefault(item.get("seller_id"), Map.of());
@@ -74,14 +70,14 @@ public class ListingQueryService {
         return items;
     }
 
-    public Map<String,Object> published(UUID id) { return listings.stored(id); }
+    public Map<String,Object> published(UUID id) { return withReputation(List.of(listings.stored(id))).get(0); }
 
-    public List<Map<String,Object>> ownListings(UUID seller, Pagination page) { return listings.bySeller(seller, page); }
+    public List<Map<String,Object>> ownListings(UUID seller, Pagination page) { return withReputation(listings.bySeller(seller, page)); }
     public CatalogPage ownPage(UUID seller, String status, Pagination page) {
         if (!status.isEmpty() && java.util.Arrays.stream(ListingStatus.values()).noneMatch(item -> item.value().equals(status))) {
             throw DomainException.invalid("listing.status_invalid");
         }
-        return listings.bySellerPage(seller, status, page);
+        return withReputation(listings.bySellerPage(seller, status, page));
     }
 
     public List<Map<String,Object>> favorites(UUID student, Pagination page) { return withReputation(listings.favoritesOf(student, page)); }

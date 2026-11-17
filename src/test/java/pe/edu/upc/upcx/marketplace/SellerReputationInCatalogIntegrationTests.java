@@ -17,6 +17,7 @@ import pe.edu.upc.upcx.communication.application.internal.ConversationQueryServi
 import pe.edu.upc.upcx.iam.infrastructure.mail.OtpMailer;
 import pe.edu.upc.upcx.marketplace.application.internal.ListingCommandService;
 import pe.edu.upc.upcx.marketplace.application.internal.ListingQueryService;
+import pe.edu.upc.upcx.marketplace.domain.model.queries.SearchListingsQuery;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
 import pe.edu.upc.upcx.testing.SyntheticTrades;
 import pe.edu.upc.upcx.transactions.application.internal.DealCommandService;
@@ -47,6 +48,9 @@ class SellerReputationInCatalogIntegrationTests {
     @Test
     void aSellerWithoutClosedDealsShowsZeroes() {
         assertReputation(catalog.listing(buyer, listing), "0", 0, 0);
+        assertReputation(catalog.published(listing), "0", 0, 0);
+        assertReputation(catalog.ownListings(seller, new Pagination(10, 0)).get(0), "0", 0, 0);
+        assertReputation(catalog.ownPage(seller, "available", new Pagination(10, 0)).items().get(0), "0", 0, 0);
     }
 
     @Test
@@ -60,21 +64,37 @@ class SellerReputationInCatalogIntegrationTests {
         deals.cancel(other, thread, null, "Cambio sintético");
 
         assertReputation(catalog.listing(buyer, listing), "4.50", 2, 2);
+        assertReputation(catalog.published(listing), "4.50", 2, 2);
+        assertReputation(catalog.ownPage(seller, "available", new Pagination(10, 0)).items().get(0), "4.50", 2, 2);
         listings.favorite(buyer, listing);
         assertReputation(catalog.favorites(buyer, new Pagination(10, 0)).get(0), "4.50", 2, 2);
         // The buyers' own reputation comes from the seller's reviews, not from what they wrote.
         var bought = trades.listing(buyer, true);
         assertReputation(catalog.listing(seller, bought), "5.00", 1, 0);
+        var page = catalog.search(other, new SearchListingsQuery("", "", "", "", "", null, null, "recent", new Pagination(100, 0)), null);
+        assertReputation(page.items().stream().filter(item -> listing.equals(item.get("id"))).findFirst().orElseThrow(), "4.50", 2, 2);
+        assertReputation(page.items().stream().filter(item -> bought.equals(item.get("id"))).findFirst().orElseThrow(), "5.00", 1, 0);
+    }
+
+    @Test
+    void repeatPurchasesCountAsSalesButOnlyTheLatestReviewPerAuthorCounts() {
+        sell(buyer, 2);
+        // now() is stable inside a transaction: make the first review explicitly older.
+        db.sql("UPDATE reviews SET created_at=created_at-interval '1 second' WHERE deal_id IN (SELECT d.id FROM deals d JOIN conversations c ON c.id=d.conversation_id WHERE c.listing_id=?) AND reviewer_id=?")
+            .params(listing, buyer).update();
+        sell(buyer, 5);
+        assertReputation(catalog.listing(buyer, listing), "5.00", 1, 2);
     }
 
     private void sell(UUID to, int stars) {
         var thread = trades.conversation(to, listing);
         deals.propose(to, thread, SyntheticTrades.terms("Biblioteca"));
-        deals.accept(seller, thread, null, 1);
-        deals.confirm(to, thread, null);
-        deals.confirm(seller, thread, null);
-        reviews.review(to, thread, null, stars, null);
-        reviews.review(seller, thread, null, 5, null);
+        var deal = db.sql("SELECT id FROM deals WHERE conversation_id=? AND status='proposed'").param(thread).query(UUID.class).single();
+        deals.accept(seller, thread, deal, 1);
+        deals.confirm(to, thread, deal);
+        deals.confirm(seller, thread, deal);
+        reviews.review(to, thread, deal, stars, null);
+        reviews.review(seller, thread, deal, 5, null);
     }
 
     private static void assertReputation(Map<String,Object> item, String rating, long reviews, long sales) {
