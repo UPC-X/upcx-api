@@ -23,6 +23,7 @@ Alternativa Docker completa: `docker compose --profile app up --build -d`. Los d
 
 - Registro, OTP, recuperación y sesión: `/api/auth/*`.
 - Catálogo, detalle y publicación: `/api/listings`, `/api/listings/{id}`.
+- Cada aviso incluye `seller_rating`, `seller_review_count` y `seller_sales_count`, también al publicar y en publicaciones propias y favoritos. El promedio usa la última reseña de cada autor, igual que el perfil público; las ventas cuentan todos los acuerdos completados como vendedor. Sin historial los valores son cero. Las consultas se agrupan por página.
 - Mis publicaciones: `/api/me/listings`. `PUT /api/listings/{id}` edita; `DELETE` retira sin borrar historial. Solo el dueño modifica un aviso disponible sin acuerdos abiertos.
 - Favoritos: `GET /api/me/favorites`, `PUT` y `DELETE /api/me/favorites/{id}`; modificaciones idempotentes.
 - Perfil y reputación: `GET /api/students/{id}`, sin correo ni detalles privados de acuerdos. La reputación cuenta la reseña más reciente de cada autor, para que las compras repetidas no inflen el promedio; `no_show_declarations` suma las inasistencias que otros declararon.
