@@ -77,10 +77,10 @@ public class ReputationQueryRepository {
     public List<Map<String,Object>> history(UUID student, boolean buying, Pagination page) {
         var mine = buying ? "c.buyer_id" : "l.seller_id";
         var theirs = buying ? "l.seller_id" : "c.buyer_id";
-        return db.sql("SELECT d.id AS deal_id,c.id AS conversation_id,l.id AS listing_id,l.title,d.price,d.campus,d.meeting_at,s.name AS counterpart_name,"
+        return db.sql("SELECT d.id AS deal_id,c.id AS conversation_id,l.id AS listing_id,l.title,d.price,d.campus,COALESCE(d.meeting_at,d.agreed_at,d.updated_at) AS meeting_at,s.name AS counterpart_name,"
             + " EXISTS (SELECT 1 FROM reviews r WHERE r.deal_id=d.id AND r.reviewer_id=?) AS reviewed"
             + " FROM deals d JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=" + theirs
-            + " WHERE d.status='completed' AND " + mine + "=? ORDER BY d.meeting_at DESC,d.id DESC LIMIT ? OFFSET ?")
+            + " WHERE d.status='completed' AND " + mine + "=? ORDER BY COALESCE(d.meeting_at,d.agreed_at,d.updated_at) DESC,d.id DESC LIMIT ? OFFSET ?")
             .params(student, student, page.limit(), page.offset()).query().listOfRows();
     }
 }

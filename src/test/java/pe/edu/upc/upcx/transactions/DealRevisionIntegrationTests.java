@@ -183,9 +183,7 @@ class DealRevisionIntegrationTests {
                 .content(body("Monterrico","Patio",OffsetDateTime.now().plusDays(1),price)))
                 .andExpect(status().isBadRequest());
         }
-        mvc.perform(put(path()).header("Authorization","Bearer "+sellerToken).contentType(MediaType.APPLICATION_JSON)
-            .content(body("Monterrico"," ",OffsetDateTime.now().plusDays(1),"50.00")))
-            .andExpect(status().isBadRequest());
+        // A blank point is no longer invalid: it means the students settle the place in their chat.
         assertEquals(before,deal());
         assertEquals(before.get("id"),listing().get("reserved_deal_id"));
     }

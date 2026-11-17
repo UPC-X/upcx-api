@@ -200,6 +200,38 @@ class DealTest {
     }
 
     @Test
+    void aDealWithoutPlaceOrTimeIsClosedOnThePriceAlone() {
+        var terms = new DealTerms(new BigDecimal("60.00"), "Monterrico", "  ", null);
+        assertThat(terms.meetingPoint()).as("a blank point counts as none").isNull();
+        assertThat(terms.hasMeetingTime()).isFalse();
+        terms.requireFitFor("Monterrico", NOW);
+        assertRejected(() -> terms.requireFitFor("Villa", NOW), DomainException.Kind.INVALID, "deal.campus_mismatch");
+
+        var deal = Deal.propose(UUID.randomUUID(), BUYER, terms);
+        assertThat(deal.agreedAt()).isNull();
+        assertThat(deal.accept(SELLER, NOW.plusSeconds(864_000))).as("no meeting can have passed").isTrue();
+        assertThat(deal.agreedAt()).isEqualTo(NOW.plusSeconds(864_000));
+        assertRejected(() -> deal.reportNoShow(BUYER, NOW.plusSeconds(9_999_999), WAIT), DomainException.Kind.CONFLICT, "deal.no_show_without_time");
+    }
+
+    @Test
+    void aDealWithoutTimeExpiresCountingFromTheAgreement() {
+        var grace = Duration.ofDays(7);
+        var deal = Deal.propose(UUID.randomUUID(), BUYER, new DealTerms(new BigDecimal("60.00"), "Monterrico", null, null));
+        assertThat(deal.expire(NOW.plus(grace).plusSeconds(1), grace)).as("a proposal never expires this way").isFalse();
+        deal.accept(SELLER, NOW);
+        assertThat(deal.expire(NOW.plus(grace), grace)).isFalse();
+        assertThat(deal.expire(NOW.plus(grace).plusSeconds(1), grace)).isTrue();
+        assertThat(deal.status()).isEqualTo(DealStatus.CANCELLED);
+
+        var revised = Deal.propose(UUID.randomUUID(), BUYER, new DealTerms(new BigDecimal("60.00"), "Monterrico", null, null));
+        revised.accept(SELLER, NOW);
+        revised.revise(new DealTerms(new BigDecimal("55.00"), "Monterrico", null, null), SELLER);
+        assertThat(revised.agreedAt()).as("new terms need a new agreement").isNull();
+        assertThat(revised.expire(NOW.plus(grace).plusSeconds(1), grace)).isFalse();
+    }
+
+    @Test
     void reviewsOpenOnlyAfterBothConfirmTheDelivery() {
         var deal = agreed();
         assertRejected(deal::ensureReviewable, DomainException.Kind.CONFLICT, "review.not_completed");

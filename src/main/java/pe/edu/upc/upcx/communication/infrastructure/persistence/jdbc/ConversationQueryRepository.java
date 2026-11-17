@@ -34,16 +34,18 @@ public class ConversationQueryRepository {
 
     /** The latest 200 messages, oldest first. */
     public List<Map<String,Object>> recentMessages(UUID id) {
-        return db.sql("SELECT * FROM (SELECT * FROM messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 200) recent ORDER BY created_at,id")
+        return db.sql("SELECT m.*,v.duration_ms AS voice_duration_ms FROM (SELECT * FROM messages WHERE conversation_id=? ORDER BY created_at DESC,id DESC LIMIT 200) m"
+            + " LEFT JOIN voice_notes v ON v.id=m.voice_note_id ORDER BY m.created_at,m.id")
             .param(id).query().listOfRows();
     }
 
     public List<Map<String,Object>> messagesAfter(UUID id, UUID after, Pagination page) {
-        if (after == null) return db.sql("SELECT * FROM messages WHERE conversation_id=? ORDER BY created_at,id LIMIT ?")
+        if (after == null) return db.sql("SELECT m.*,v.duration_ms AS voice_duration_ms FROM messages m LEFT JOIN voice_notes v ON v.id=m.voice_note_id WHERE m.conversation_id=? ORDER BY m.created_at,m.id LIMIT ?")
             .params(id, page.limit()).query().listOfRows();
         var cursor = db.sql("SELECT created_at,id FROM messages WHERE id=? AND conversation_id=?").params(after, id).query().listOfRows();
         if (cursor.isEmpty()) throw DomainException.invalid("message.cursor_invalid");
-        return db.sql("SELECT * FROM messages WHERE conversation_id=? AND (created_at,id)>(SELECT created_at,id FROM messages WHERE id=?) ORDER BY created_at,id LIMIT ?")
+        return db.sql("SELECT m.*,v.duration_ms AS voice_duration_ms FROM messages m LEFT JOIN voice_notes v ON v.id=m.voice_note_id"
+            + " WHERE m.conversation_id=? AND (m.created_at,m.id)>(SELECT created_at,id FROM messages WHERE id=?) ORDER BY m.created_at,m.id LIMIT ?")
             .params(id, after, page.limit()).query().listOfRows();
     }
 
@@ -57,6 +59,7 @@ public class ConversationQueryRepository {
             + " EXISTS (SELECT 1 FROM student_blocks x WHERE x.blocker_id=? AND x.blocked_id IN (c.buyer_id,l.seller_id)) AS blocked_by_me,"
             + " (SELECT m.content FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,"
             + " coalesce((SELECT m.image_id IS NOT NULL FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1),false) AS last_message_has_photo,"
+            + " coalesce((SELECT m.voice_note_id IS NOT NULL FROM messages m WHERE m.conversation_id=c.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1),false) AS last_message_has_voice,"
             + " (SELECT max(m.created_at) FROM messages m WHERE m.conversation_id=c.id) AS last_message_at,"
             + " (SELECT count(*) FROM messages m WHERE m.conversation_id=c.id AND m.sender_id<>?"
             + "   AND m.created_at > coalesce((SELECT r.read_at FROM conversation_reads r WHERE r.conversation_id=c.id AND r.student_id=?),'-infinity')) AS unread_count"

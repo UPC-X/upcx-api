@@ -19,7 +19,7 @@ import pe.edu.upc.upcx.transactions.infrastructure.persistence.jdbc.DealReposito
 import pe.edu.upc.upcx.transactions.infrastructure.persistence.jdbc.DealRepository.DealReference;
 
 /**
- * Cancels agreed deals that nobody confirmed a week after their meeting, so a forgotten meeting does not hold a listing
+ * Cancels agreed deals that nobody confirmed a week after their meeting (or, without one, after both agreed), so a forgotten deal does not hold a listing
  * reserved forever. Each deal expires in its own transaction and, like every other step, locks the listing before the
  * deal. Both participants are told; a deal that fails to expire is left for the next run.
  */

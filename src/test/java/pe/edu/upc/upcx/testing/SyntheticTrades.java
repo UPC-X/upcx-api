@@ -122,6 +122,7 @@ public class SyntheticTrades {
         for (var student : students) {
             db.sql("DELETE FROM sessions WHERE student_id=?").param(student).update();
             db.sql("DELETE FROM images WHERE owner_id=?").param(student).update();
+            db.sql("DELETE FROM voice_notes WHERE owner_id=?").param(student).update();
             db.sql("DELETE FROM students WHERE id=?").param(student).update();
         }
         published.clear();
