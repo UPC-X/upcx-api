@@ -823,7 +823,10 @@
           "type",
           "continuous",
           "image_ids",
-          "is_favorite"
+          "is_favorite",
+          "seller_rating",
+          "seller_review_count",
+          "seller_sales_count"
         ],
         "properties": {
           "id": {
@@ -930,6 +933,22 @@
           "under_review": {
             "type": "boolean",
             "description": "Visible to the owner only. Signals open or in-review reports; it does not change availability and is omitted for other students."
+          },
+          "seller_rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Average of the reviews the seller received in completed deals, the latest per author; 0 when there are none."
+          },
+          "seller_review_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Reviews behind seller_rating."
+          },
+          "seller_sales_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Deals the seller completed as seller inside UPC-X."
           }
         }
       },
@@ -953,7 +972,10 @@
           "type",
           "continuous",
           "image_ids",
-          "is_favorite"
+          "is_favorite",
+          "seller_rating",
+          "seller_review_count",
+          "seller_sales_count"
         ],
         "properties": {
           "type": {
@@ -1064,6 +1086,22 @@
           "under_review": {
             "type": "boolean",
             "description": "Visible to the owner only. Signals open or in-review reports; it does not change availability and is omitted for other students."
+          },
+          "seller_rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Average of the reviews the seller received in completed deals, the latest per author; 0 when there are none."
+          },
+          "seller_review_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Reviews behind seller_rating."
+          },
+          "seller_sales_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Deals the seller completed as seller inside UPC-X."
           }
         }
       },

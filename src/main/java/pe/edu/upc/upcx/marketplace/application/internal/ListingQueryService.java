@@ -4,7 +4,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import pe.edu.upc.upcx.marketplace.application.internal.outboundservices.SellerReputations;
 import pe.edu.upc.upcx.marketplace.domain.model.queries.SearchListingsQuery;
 import pe.edu.upc.upcx.marketplace.domain.model.valueobjects.Category;
 import pe.edu.upc.upcx.marketplace.domain.model.valueobjects.ListingCondition;
@@ -41,16 +43,36 @@ public class ListingQueryService {
         Map.entry("Cafetería", "meta.point.cafeteria"));
     private final ListingQueryRepository listings;
     private final Messages messages;
+    private final SellerReputations reputations;
 
-    public ListingQueryService(ListingQueryRepository listings, Messages messages) {
+    @Autowired
+    public ListingQueryService(ListingQueryRepository listings, Messages messages, SellerReputations reputations) {
         this.listings = listings;
         this.messages = messages;
+        this.reputations = reputations;
     }
 
-    public CatalogPage search(SearchListingsQuery query) { return listings.search(query); }
-    public CatalogPage search(UUID viewer, SearchListingsQuery query, UUID sellerId) { return listings.search(viewer, query, sellerId); }
+    public ListingQueryService(ListingQueryRepository listings, Messages messages) { this(listings, messages, null); }
 
-    public Map<String,Object> listing(UUID viewer, UUID id) { return listings.visibleTo(viewer, id); }
+    public CatalogPage search(SearchListingsQuery query) { return withReputation(listings.search(query)); }
+    public CatalogPage search(UUID viewer, SearchListingsQuery query, UUID sellerId) { return withReputation(listings.search(viewer, query, sellerId)); }
+
+    public Map<String,Object> listing(UUID viewer, UUID id) { return withReputation(List.of(listings.visibleTo(viewer, id))).get(0); }
+
+    private CatalogPage withReputation(CatalogPage page) { withReputation(page.items()); return page; }
+
+    /** Every listing a buyer browses says how its seller has done: rating, reviews and sales, zero when there are none yet. */
+    private List<Map<String,Object>> withReputation(List<Map<String,Object>> items) {
+        if (reputations == null || items.isEmpty()) return items;
+        var bySeller = reputations.of(items.stream().map(item -> (UUID) item.get("seller_id")).toList());
+        for (var item : items) {
+            var reputation = bySeller.getOrDefault(item.get("seller_id"), Map.of());
+            item.put("seller_rating", reputation.getOrDefault("seller_rating", 0));
+            item.put("seller_review_count", reputation.getOrDefault("seller_review_count", 0L));
+            item.put("seller_sales_count", reputation.getOrDefault("seller_sales_count", 0L));
+        }
+        return items;
+    }
 
     public Map<String,Object> published(UUID id) { return listings.stored(id); }
 
@@ -62,8 +84,8 @@ public class ListingQueryService {
         return listings.bySellerPage(seller, status, page);
     }
 
-    public List<Map<String,Object>> favorites(UUID student, Pagination page) { return listings.favoritesOf(student, page); }
-    public CatalogPage favoritesPage(UUID student, Pagination page) { return listings.favoritesPage(student, page); }
+    public List<Map<String,Object>> favorites(UUID student, Pagination page) { return withReputation(listings.favoritesOf(student, page)); }
+    public CatalogPage favoritesPage(UUID student, Pagination page) { return withReputation(listings.favoritesPage(student, page)); }
 
     /** The values the catalog accepts, so clients build their forms and filters from the server. */
     public Map<String,Object> meta() {
