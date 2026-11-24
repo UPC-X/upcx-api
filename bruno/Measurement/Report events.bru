@@ -1,0 +1,36 @@
+meta {
+  name: Report events
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/me/analytics/events
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+  X-UPCX-App-Version: 1.0.0-qa (16)
+}
+
+body:json {
+  {
+    "events": [
+      {
+        "id": "7b0e8f1c-2a3d-4e5f-8a9b-0c1d2e3f4a5b",
+        "name": "search_completed",
+        "properties": { "filters": 1, "results": 12, "has_query": true }
+      }
+    ]
+  }
+}
+
+docs {
+  Solo eventos y campos del plan (8.2.8); cualquier otro responde 400. Sin consentimiento responde `accepted: 0` y no envía nada. Usar solo Local o staging con cuentas sintéticas.
+}

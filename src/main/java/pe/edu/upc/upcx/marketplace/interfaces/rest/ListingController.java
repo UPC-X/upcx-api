@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import pe.edu.upc.upcx.analytics.interfaces.acl.AnalyticsFacts;
 import pe.edu.upc.upcx.iam.interfaces.acl.IamContextFacade;
 import pe.edu.upc.upcx.marketplace.application.internal.ListingCommandService;
 import pe.edu.upc.upcx.marketplace.application.internal.ListingQueryService;
@@ -28,9 +29,10 @@ public class ListingController {
     private final IamContextFacade iam;
     private final ListingCommandService commands;
     private final ListingQueryService queries;
+    private final AnalyticsFacts facts;
 
-    public ListingController(IamContextFacade iam, ListingCommandService commands, ListingQueryService queries) {
-        this.iam = iam; this.commands = commands; this.queries = queries;
+    public ListingController(IamContextFacade iam, ListingCommandService commands, ListingQueryService queries, AnalyticsFacts facts) {
+        this.iam = iam; this.commands = commands; this.queries = queries; this.facts = facts;
     }
 
     @GetMapping("/listings") Object listings(HttpServletRequest req, HttpServletResponse res, @RequestParam(defaultValue="") String q,
@@ -50,7 +52,10 @@ public class ListingController {
         return queries.meta();
     }
     @PostMapping("/listings") Object publish(HttpServletRequest req, @Valid @RequestBody SaveListingResource resource) {
-        return queries.published(commands.publish(iam.currentStudentWithTerms(req), resource.toCommand()));
+        var seller = iam.currentStudentWithTerms(req);
+        var id = commands.publish(seller, resource.toCommand());
+        facts.listingPublished(req, seller, id);
+        return queries.published(id);
     }
     @GetMapping("/listings/{id}") Object listing(HttpServletRequest req, @PathVariable UUID id) { return queries.listing(iam.currentStudentId(req), id); }
     @GetMapping("/me/listings") Object ownListings(HttpServletRequest req, HttpServletResponse res,

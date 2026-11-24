@@ -22,6 +22,7 @@ import pe.edu.upc.upcx.communication.application.internal.ConversationQueryServi
 import pe.edu.upc.upcx.communication.interfaces.rest.resources.MessageResource;
 import pe.edu.upc.upcx.iam.interfaces.acl.IamContextFacade;
 import pe.edu.upc.upcx.shared.domain.model.valueobjects.Pagination;
+import pe.edu.upc.upcx.analytics.interfaces.acl.AnalyticsFacts;
 import pe.edu.upc.upcx.shared.interfaces.rest.Messages;
 import pe.edu.upc.upcx.shared.infrastructure.security.StudentRateLimiter;
 import pe.edu.upc.upcx.shared.infrastructure.security.StudentRateLimiter.Category;
@@ -34,10 +35,12 @@ public class ConversationController {
     private final ConversationQueryService queries;
     private final Messages messages;
     private final StudentRateLimiter limits;
+    private final AnalyticsFacts facts;
 
-    public ConversationController(IamContextFacade iam, ConversationCommandService commands, ConversationQueryService queries, Messages messages, StudentRateLimiter limits) {
+    public ConversationController(IamContextFacade iam, ConversationCommandService commands, ConversationQueryService queries, Messages messages, StudentRateLimiter limits,
+                                  AnalyticsFacts facts) {
         this.iam = iam; this.commands = commands; this.queries = queries; this.messages = messages;
-        this.limits = limits;
+        this.limits = limits; this.facts = facts;
     }
 
     @PostMapping("/listings/{id}/contact") Object contact(HttpServletRequest req, @PathVariable UUID id) {
@@ -67,6 +70,7 @@ public class ConversationController {
         @RequestParam(required=false) String caption, @RequestParam(required=false) UUID clientId, @RequestParam(required=false) UUID replyTo) {
         var sender = iam.currentStudentWithTerms(req); limits.require(sender, Category.MESSAGES); limits.require(sender, Category.IMAGES);
         var sent = commands.postPhoto(sender, id, file, caption, clientId, replyTo);
+        facts.messageCreated(req, sender, sent);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(commands.deliveredMessage(sent));
     }
     /** A voice note recorded in the app; its length in milliseconds, the retry id and the answered message go next to the file. */
@@ -75,6 +79,7 @@ public class ConversationController {
         @RequestParam int durationMs, @RequestParam(required=false) UUID clientId, @RequestParam(required=false) UUID replyTo) {
         var sender = iam.currentStudentWithTerms(req); limits.require(sender, Category.MESSAGES); limits.require(sender, Category.IMAGES);
         var sent = commands.postVoice(sender, id, file, durationMs, clientId, replyTo);
+        facts.messageCreated(req, sender, sent);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(commands.deliveredMessage(sent));
     }
     @GetMapping("/messages/{id}/voice") ResponseEntity<InputStreamResource> voice(HttpServletRequest req, @PathVariable UUID id) {
@@ -93,6 +98,7 @@ public class ConversationController {
         if (!java.util.List.of("conversation", "message").contains(returns)) throw pe.edu.upc.upcx.shared.domain.exceptions.DomainException.invalid("request.invalid_fields");
         var sender = iam.currentStudentWithTerms(req); limits.require(sender, Category.MESSAGES);
         var sent = commands.post(sender, id, resource.content(), resource.clientId(), resource.replyTo());
+        facts.messageCreated(req, sender, sent);
         return "message".equals(returns) ? commands.deliveredMessage(sent) : queries.detail(sender, id);
     }
 }
