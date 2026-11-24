@@ -1,0 +1,30 @@
+meta {
+  name: Join measurement
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{baseUrl}}/api/me/analytics
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+body:json {
+  {
+    "consent": true,
+    "version": "2026-11"
+  }
+}
+
+docs {
+  Otra versión responde 409 `analytics.consent_outdated`. Con `{"consent": false}` se retira: se detienen los eventos y se olvida la clave seudónima.
+}

@@ -23,6 +23,10 @@ services:
           envVarKey: RENDER_EXTERNAL_URL
       - key: UPCX_WEB_SHA
         sync: false
+      - key: ANALYTICS_ENVIRONMENT
+        value: staging
+      - key: POSTHOG_API_KEY
+        sync: false
       - key: MAIL_FROM
         value: no-reply@notifications.upcx.tech
       - key: JAVA_TOOL_OPTIONS

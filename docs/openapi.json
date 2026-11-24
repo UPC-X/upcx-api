@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.12.0",
+    "version": "0.13.0",
     "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body. Every response carries X-Request-Id, the id the API writes on its log lines for that call; quote it when reporting a problem. /api/docs shows this document in the browser, read-only."
   },
   "servers": [
@@ -51,6 +51,10 @@
     {
       "name": "Safety",
       "description": "Blocks between students and reports about their conduct."
+    },
+    {
+      "name": "Measurement",
+      "description": "Participation in product measurement and the events the clients may report (report sections 8.2.8 and 8.3.1). Nothing leaves the API without consent."
     }
   ],
   "security": [
@@ -2653,6 +2657,124 @@
           }
         },
         "additionalProperties": false
+      },
+      "AnalyticsState": {
+        "type": "object",
+        "required": [
+          "consent",
+          "version",
+          "current_version",
+          "experiments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "type": "boolean",
+            "description": "Whether the student agreed to take part in product measurement."
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the explanation the student accepted, or the current one when there is no decision."
+          },
+          "current_version": {
+            "type": "string",
+            "description": "Version of the explanation the client must show before asking."
+          },
+          "experiments": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B"
+              ]
+            },
+            "description": "Condition of each running experiment. Empty without consent: the client shows its usual screens (A)."
+          }
+        }
+      },
+      "AnalyticsDecision": {
+        "type": "object",
+        "required": [
+          "consent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "Required to grant: the version of the explanation the student read."
+          }
+        }
+      },
+      "AnalyticsEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Generated once by the client and reused on every retry."
+          },
+          "name": {
+            "type": "string",
+            "enum": [
+              "experiment_exposed",
+              "search_completed",
+              "listing_detail_viewed",
+              "listing_detail_ended",
+              "listing_saved",
+              "task_technical_failure"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Device time. Ignored when it is in the future or more than a day old."
+          },
+          "properties": {
+            "type": "object",
+            "description": "Only the fields the plan allows for each event: experiment and variant; filters, results and has_query; visit, outcome (contact, favorite, none, incomplete) and active_seconds; task and error_code as short lowercase codes. Anything else answers 400."
+          }
+        }
+      },
+      "AnalyticsEvents": {
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsEvent"
+            }
+          }
+        }
+      },
+      "AnalyticsAccepted": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Events sent to the provider; 0 without consent."
+          }
+        }
       }
     },
     "parameters": {
@@ -6186,6 +6308,127 @@
             "$ref": "#/components/responses/Error503"
           }
         }
+      }
+    },
+    "/me/analytics": {
+      "get": {
+        "summary": "Read the measurement decision and the experiment conditions",
+        "operationId": "get_analytics",
+        "tags": [
+          "Measurement"
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          }
+        },
+        "description": "Answers with Cache-Control: no-store. The conditions depend only on the experiment and a pseudonymous key, so web and Android show the same one (TS08)."
+      },
+      "put": {
+        "summary": "Join or leave product measurement",
+        "operationId": "decide_analytics",
+        "tags": [
+          "Measurement"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "description": "Granting with another version answers 409 analytics.consent_outdated. Leaving stops every event at once and forgets the pseudonymous key; joining again issues a new one, so old and new events cannot be joined (US51, US52)."
+      }
+    },
+    "/me/analytics/events": {
+      "post": {
+        "summary": "Report client events of the measurement plan",
+        "operationId": "report_analytics_events",
+        "tags": [
+          "Measurement"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsEvents"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "description": "Validates every event against the plan before sending any (analytics.event_unknown, analytics.property_not_allowed, analytics.property_invalid, analytics.too_many_events). Without consent the batch is accepted and discarded. The API adds the client, the environment, the app version from X-UPCX-App-Version and the conditions; it never adds text, contact data or the student's identifier. 120 events every 10 minutes per student."
       }
     }
   }
