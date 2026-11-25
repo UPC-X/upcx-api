@@ -46,14 +46,41 @@ public class ReputationQueryRepository {
         return profile;
     }
 
+    /**
+     * The reputation a catalog shows next to each seller, in two queries for the whole page. It counts like the public
+     * profile: the latest review of each author, and completed deals as seller. Students without history are absent.
+     */
+    public Map<UUID, Map<String,Object>> ofSellers(java.util.Collection<UUID> sellers) {
+        var result = new java.util.HashMap<UUID, Map<String,Object>>();
+        var ids = sellers.stream().distinct().toArray();
+        if (ids.length == 0) return result;
+        var in = String.join(",", java.util.Collections.nCopies(ids.length, "?"));
+        var twice = new Object[ids.length * 2];
+        System.arraycopy(ids, 0, twice, 0, ids.length); System.arraycopy(ids, 0, twice, ids.length, ids.length);
+        db.sql("SELECT x.reviewed,round(avg(x.rating),2) AS rating,count(*) AS reviews FROM ("
+            + "SELECT DISTINCT ON (reviewed,r.reviewer_id) (CASE WHEN r.reviewer_id=c.buyer_id THEN l.seller_id ELSE c.buyer_id END) AS reviewed,r.rating"
+            + " FROM reviews r JOIN deals d ON d.id=r.deal_id JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id"
+            + " WHERE d.status='completed' AND (l.seller_id IN (" + in + ") OR c.buyer_id IN (" + in + "))"
+            + " ORDER BY reviewed,r.reviewer_id,r.created_at DESC,r.id DESC) x WHERE x.reviewed IN (" + in + ") GROUP BY x.reviewed")
+            .params(java.util.stream.Stream.concat(java.util.Arrays.stream(twice), java.util.Arrays.stream(ids)).toArray()).query().listOfRows()
+            .forEach(row -> {
+                var entry = result.computeIfAbsent((UUID) row.get("reviewed"), id -> new LinkedHashMap<>());
+                entry.put("seller_rating", row.get("rating")); entry.put("seller_review_count", row.get("reviews"));
+            });
+        db.sql("SELECT l.seller_id,count(*) AS sales FROM deals d JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id"
+            + " WHERE d.status='completed' AND l.seller_id IN (" + in + ") GROUP BY l.seller_id").params(ids).query().listOfRows()
+            .forEach(row -> result.computeIfAbsent((UUID) row.get("seller_id"), id -> new LinkedHashMap<>()).put("seller_sales_count", row.get("sales")));
+        return result;
+    }
+
     // Buyers see the seller as counterpart; sellers see the buyer.
     public List<Map<String,Object>> history(UUID student, boolean buying, Pagination page) {
         var mine = buying ? "c.buyer_id" : "l.seller_id";
         var theirs = buying ? "l.seller_id" : "c.buyer_id";
-        return db.sql("SELECT d.id AS deal_id,c.id AS conversation_id,l.id AS listing_id,l.title,d.price,d.campus,d.meeting_at,s.name AS counterpart_name,"
+        return db.sql("SELECT d.id AS deal_id,c.id AS conversation_id,l.id AS listing_id,l.title,d.price,d.campus,COALESCE(d.meeting_at,d.agreed_at,d.updated_at) AS meeting_at,s.name AS counterpart_name,"
             + " EXISTS (SELECT 1 FROM reviews r WHERE r.deal_id=d.id AND r.reviewer_id=?) AS reviewed"
             + " FROM deals d JOIN conversations c ON c.id=d.conversation_id JOIN listings l ON l.id=c.listing_id JOIN students s ON s.id=" + theirs
-            + " WHERE d.status='completed' AND " + mine + "=? ORDER BY d.meeting_at DESC,d.id DESC LIMIT ? OFFSET ?")
+            + " WHERE d.status='completed' AND " + mine + "=? ORDER BY COALESCE(d.meeting_at,d.agreed_at,d.updated_at) DESC,d.id DESC LIMIT ? OFFSET ?")
             .params(student, student, page.limit(), page.offset()).query().listOfRows();
     }
 }

@@ -18,6 +18,10 @@ services:
         value: production
       - key: WEB_ORIGIN
         value: https://app.upcx.tech,https://upc-x.github.io
+      - key: ANALYTICS_ENVIRONMENT
+        value: production
+      - key: POSTHOG_API_KEY
+        sync: false
       - key: MAIL_FROM
         value: no-reply@notifications.upcx.tech
       - key: JAVA_TOOL_OPTIONS

@@ -1,0 +1,19 @@
+meta {
+  name: Measurement state
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/me/analytics
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  Decisión de participar y condición de cada experimento. Sin consentimiento, `experiments` está vacío y el cliente muestra sus pantallas habituales (A).
+}

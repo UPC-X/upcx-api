@@ -25,7 +25,7 @@ public class ConversationRepository {
     }
 
     public Optional<Message> delivery(UUID conversationId, UUID sender, UUID clientId) {
-        return db.sql("SELECT id,conversation_id,sender_id,content,client_id FROM messages WHERE conversation_id=? AND sender_id=? AND client_id=?")
+        return db.sql("SELECT id,conversation_id,sender_id,content,client_id,image_id,reply_to_id,voice_note_id FROM messages WHERE conversation_id=? AND sender_id=? AND client_id=?")
             .params(conversationId, sender, clientId).query(Message.class).optional();
     }
 
@@ -34,6 +34,25 @@ public class ConversationRepository {
             .params(messageId, conversationId, sender).query(Boolean.class).single();
     }
 
+    public boolean hasMessage(UUID conversationId, UUID messageId) {
+        return db.sql("SELECT EXISTS (SELECT 1 FROM messages WHERE id=? AND conversation_id=?)")
+            .params(messageId, conversationId).query(Boolean.class).single();
+    }
+
+    /** The photo of a message and the conversation it was sent to, if the message carries one. */
+    public Optional<PhotoOfMessage> photo(UUID messageId) {
+        return db.sql("SELECT conversation_id,image_id FROM messages WHERE id=? AND image_id IS NOT NULL")
+            .param(messageId).query(PhotoOfMessage.class).optional();
+    }
+    public record PhotoOfMessage(UUID conversationId, UUID imageId) {}
+
+    /** The voice note of a message and the conversation it was sent to, if the message carries one. */
+    public Optional<VoiceOfMessage> voice(UUID messageId) {
+        return db.sql("SELECT conversation_id,voice_note_id FROM messages WHERE id=? AND voice_note_id IS NOT NULL")
+            .param(messageId).query(VoiceOfMessage.class).optional();
+    }
+    public record VoiceOfMessage(UUID conversationId, UUID voiceNoteId) {}
+
     /** A buyer has one conversation per listing; contacting the seller again reuses it. */
     public void openIfAbsent(UUID id, UUID listingId, UUID buyerId) {
         db.sql("INSERT INTO conversations(id,listing_id,buyer_id) VALUES (?,?,?) ON CONFLICT (listing_id,buyer_id) DO NOTHING")
@@ -41,12 +60,14 @@ public class ConversationRepository {
     }
 
     public void insert(Message message) {
-        db.sql("INSERT INTO messages(id,conversation_id,sender_id,content,client_id) VALUES (?,?,?,?,?)")
-            .params(message.id(), message.conversationId(), message.senderId(), message.content(), message.clientId()).update();
+        db.sql("INSERT INTO messages(id,conversation_id,sender_id,content,client_id,image_id,reply_to_id,voice_note_id) VALUES (?,?,?,?,?,?,?,?)")
+            .params(java.util.Arrays.asList(message.id(), message.conversationId(), message.senderId(), message.content(), message.clientId(),
+                message.imageId(), message.replyToId(), message.voiceNoteId())).update();
     }
 
     public java.util.Map<String,Object> message(UUID id) {
-        return db.sql("SELECT * FROM messages WHERE id=?").param(id).query().singleRow();
+        return db.sql("SELECT m.*,v.duration_ms AS voice_duration_ms FROM messages m LEFT JOIN voice_notes v ON v.id=m.voice_note_id WHERE m.id=?")
+            .param(id).query().singleRow();
     }
 
     public void markRead(UUID id, UUID student) {

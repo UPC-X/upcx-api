@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "UPC-X API",
-    "version": "0.10.0",
+    "version": "0.13.0",
     "description": "Shared API for the web and the mobile app. JSON requests use camelCase; response rows use snake_case. The web uses an HttpOnly cookie and credentialed requests; mobile uses a bearer token. Every mutation requires X-UPCX-Client: web or mobile. Payment happens outside the API; optional evidence neither verifies nor processes payments. API errors use {message, code}: message is the display text and code is its stable key, which does not change with the language. Without Accept-Language the message is English; es-419 selects Spanish. CORS or HTTP-layer rejections may return text or another body. Every response carries X-Request-Id, the id the API writes on its log lines for that call; quote it when reporting a problem. /api/docs shows this document in the browser, read-only."
   },
   "servers": [
@@ -51,6 +51,10 @@
     {
       "name": "Safety",
       "description": "Blocks between students and reports about their conduct."
+    },
+    {
+      "name": "Measurement",
+      "description": "Participation in product measurement and the events the clients may report (report sections 8.2.8 and 8.3.1). Nothing leaves the API without consent."
     }
   ],
   "security": [
@@ -473,6 +477,12 @@
             "format": "uuid",
             "nullable": true,
             "description": "Optional retry key per sender and conversation. Repeating it with the same content keeps a single message; with different content the API answers 409."
+          },
+          "replyTo": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Message of the same conversation this one answers. One from another conversation answers 400 message.reply_invalid."
           }
         }
       },
@@ -480,9 +490,7 @@
         "type": "object",
         "required": [
           "price",
-          "campus",
-          "meetingPoint",
-          "meetingAt"
+          "campus"
         ],
         "properties": {
           "price": {
@@ -502,12 +510,15 @@
           },
           "meetingPoint": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "nullable": true,
+            "description": "Optional: students may settle the place in their chat. Blank counts as none."
           },
           "meetingAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true,
+            "description": "Optional: without a time the deal cannot be reported as a no-show and expires seven days after both accept it."
           }
         }
       },
@@ -817,7 +828,10 @@
           "type",
           "continuous",
           "image_ids",
-          "is_favorite"
+          "is_favorite",
+          "seller_rating",
+          "seller_review_count",
+          "seller_sales_count"
         ],
         "properties": {
           "id": {
@@ -924,6 +938,22 @@
           "under_review": {
             "type": "boolean",
             "description": "Visible to the owner only. Signals open or in-review reports; it does not change availability and is omitted for other students."
+          },
+          "seller_rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Average of the reviews the seller received in completed deals, the latest per author; 0 when there are none."
+          },
+          "seller_review_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Reviews behind seller_rating."
+          },
+          "seller_sales_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Deals the seller completed as seller inside UPC-X."
           }
         }
       },
@@ -947,7 +977,10 @@
           "type",
           "continuous",
           "image_ids",
-          "is_favorite"
+          "is_favorite",
+          "seller_rating",
+          "seller_review_count",
+          "seller_sales_count"
         ],
         "properties": {
           "type": {
@@ -1058,6 +1091,22 @@
           "under_review": {
             "type": "boolean",
             "description": "Visible to the owner only. Signals open or in-review reports; it does not change availability and is omitted for other students."
+          },
+          "seller_rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Average of the reviews the seller received in completed deals, the latest per author; 0 when there are none."
+          },
+          "seller_review_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Reviews behind seller_rating."
+          },
+          "seller_sales_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Deals the seller completed as seller inside UPC-X."
           }
         }
       },
@@ -1109,7 +1158,9 @@
           "last_message_at",
           "unread_count",
           "contact_closed",
-          "blocked_by_me"
+          "blocked_by_me",
+          "last_message_has_photo",
+          "last_message_has_voice"
         ],
         "properties": {
           "id": {
@@ -1145,7 +1196,7 @@
             "type": "string",
             "nullable": true,
             "maxLength": 2000,
-            "description": "Content of the latest message, or null when there are none."
+            "description": "Content of the latest message, or null when there are none. Empty when it is a photo without a caption."
           },
           "last_message_at": {
             "type": "string",
@@ -1164,6 +1215,14 @@
           "blocked_by_me": {
             "type": "boolean",
             "description": "True when the signed-in student blocked the counterpart."
+          },
+          "last_message_has_photo": {
+            "type": "boolean",
+            "description": "True when the latest message carries a photo."
+          },
+          "last_message_has_voice": {
+            "type": "boolean",
+            "description": "True when the latest message is a voice note."
           }
         }
       },
@@ -1175,7 +1234,11 @@
           "sender_id",
           "content",
           "created_at",
-          "client_id"
+          "client_id",
+          "image_id",
+          "reply_to_id",
+          "voice_note_id",
+          "voice_duration_ms"
         ],
         "properties": {
           "id": {
@@ -1192,7 +1255,8 @@
           },
           "content": {
             "type": "string",
-            "maxLength": 2000
+            "maxLength": 2000,
+            "description": "Words of the message; empty for a photo sent without a caption."
           },
           "created_at": {
             "type": "string",
@@ -1203,6 +1267,29 @@
             "format": "uuid",
             "nullable": true,
             "description": "Retry key sent by the client; null for messages without one."
+          },
+          "image_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Set when the message carries a photo. Read it with GET /messages/{id}/photo; it is not reachable through /images/{image_id}."
+          },
+          "reply_to_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Message of the same conversation this one answers."
+          },
+          "voice_note_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Set when the message is a voice note. Hear it with GET /messages/{id}/voice."
+          },
+          "voice_duration_ms": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Length of the voice note in milliseconds."
           }
         }
       },
@@ -1253,11 +1340,13 @@
           },
           "meeting_point": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "nullable": true
           },
           "meeting_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true
           },
           "buyer_accepted": {
             "type": "boolean"
@@ -1301,6 +1390,12 @@
             "type": "string",
             "format": "date-time",
             "description": "Time of the latest step on the deal."
+          },
+          "agreed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When both participants accepted the current terms; null while proposed."
           },
           "holds_reservation": {
             "type": "boolean",
@@ -1369,11 +1464,13 @@
           },
           "meeting_point": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "nullable": true
           },
           "meeting_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true
           },
           "buyer_accepted": {
             "type": "boolean"
@@ -1417,6 +1514,12 @@
             "type": "string",
             "format": "date-time",
             "description": "Time of the latest step on the deal."
+          },
+          "agreed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When both participants accepted the current terms; null while proposed."
           },
           "holds_reservation": {
             "type": "boolean",
@@ -2041,7 +2144,8 @@
           },
           "meeting_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Fecha del encuentro; si el trato no fijó hora, la fecha en que ambos lo acordaron."
           },
           "counterpart_name": {
             "type": "string"
@@ -2553,6 +2657,124 @@
           }
         },
         "additionalProperties": false
+      },
+      "AnalyticsState": {
+        "type": "object",
+        "required": [
+          "consent",
+          "version",
+          "current_version",
+          "experiments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "type": "boolean",
+            "description": "Whether the student agreed to take part in product measurement."
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the explanation the student accepted, or the current one when there is no decision."
+          },
+          "current_version": {
+            "type": "string",
+            "description": "Version of the explanation the client must show before asking."
+          },
+          "experiments": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "A",
+                "B"
+              ]
+            },
+            "description": "Condition of each running experiment. Empty without consent: the client shows its usual screens (A)."
+          }
+        }
+      },
+      "AnalyticsDecision": {
+        "type": "object",
+        "required": [
+          "consent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "Required to grant: the version of the explanation the student read."
+          }
+        }
+      },
+      "AnalyticsEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Generated once by the client and reused on every retry."
+          },
+          "name": {
+            "type": "string",
+            "enum": [
+              "experiment_exposed",
+              "search_completed",
+              "listing_detail_viewed",
+              "listing_detail_ended",
+              "listing_saved",
+              "task_technical_failure"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Device time. Ignored when it is in the future or more than a day old."
+          },
+          "properties": {
+            "type": "object",
+            "description": "Only the fields the plan allows for each event: experiment and variant; filters, results and has_query; visit, outcome (contact, favorite, none, incomplete) and active_seconds; task and error_code as short lowercase codes. Anything else answers 400."
+          }
+        }
+      },
+      "AnalyticsEvents": {
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsEvent"
+            }
+          }
+        }
+      },
+      "AnalyticsAccepted": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Events sent to the provider; 0 without consent."
+          }
+        }
       }
     },
     "parameters": {
@@ -4146,6 +4368,168 @@
           }
         },
         "description": "Participants only. Returns up to limit messages in stable ascending order (created_at,id), after the exclusive cursor after. Without a cursor it starts from the oldest. It does not mark the thread as read."
+      }
+    },
+    "/conversations/{id}/photos": {
+      "post": {
+        "summary": "Send a photo as a participant",
+        "operationId": "post_conversations_id_photos",
+        "tags": [
+          "Conversations"
+        ],
+        "description": "A private photo for the conversation, with an optional caption. JPEG/PNG up to 5 MB and 20 megapixels; re-encoded without metadata and reduced to 1600 px on its longest side. clientId works as in messages: a retry keeps a single message and stores no second image; reusing the key of a text message answers 409. A block in either direction answers 403 contact.closed. Counts against both the per-student message budget and the image budget.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Optional words shown with the photo."
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Optional retry key per sender and conversation."
+                  },
+                  "replyTo": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Message of the same conversation this photo answers."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The delivered message, or the original delivery of a retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageRecord"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/messages/{id}/photo": {
+      "get": {
+        "summary": "Download the photo of a message as a participant",
+        "operationId": "get_messages_id_photo",
+        "tags": [
+          "Conversations"
+        ],
+        "description": "Requires the buyer's or seller's session of the conversation. A message without a photo answers 404. The same image is not reachable through /images/{image_id}.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private sanitized JPEG or PNG; never stored in the public bucket.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/conversations/{id}/deal": {
@@ -5754,6 +6138,297 @@
           }
         },
         "description": "Session required. Your own account answers 403 report.self. Without a conversation the student must have an active account; with one, it must be shared with them, and a message must be theirs (404 otherwise). Each student keeps at most one open or reviewing report per person (409 report.person_already_open); after it closes they can report again. The reported student is not told, and nothing is sanctioned automatically. Shares its budget with listing reports: 5 requests/hour by default."
+      }
+    },
+    "/conversations/{id}/voice-notes": {
+      "post": {
+        "summary": "Send a voice note as a participant",
+        "operationId": "post_conversations_id_voice_notes",
+        "tags": [
+          "Conversations"
+        ],
+        "description": "A private voice note recorded in the app, without words. MP4 (AAC), WebM or Ogg audio up to 2 MB, detected from its bytes; durationMs is the recorded length, between 500 and 120000. clientId works as in messages: a retry keeps a single message and stores no second note; reusing the key of a text or photo message answers 409. A block in either direction answers 403 contact.closed. Counts against both the per-student message budget and the upload budget.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "durationMs"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 500,
+                    "maximum": 120000,
+                    "description": "Recorded length in milliseconds, shown before playing."
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Optional retry key per sender and conversation."
+                  },
+                  "replyTo": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Message of the same conversation this voice note answers."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The delivered message, or the original delivery of a retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageRecord"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/messages/{id}/voice": {
+      "get": {
+        "summary": "Download the voice note of a message as a participant",
+        "operationId": "get_messages_id_voice",
+        "tags": [
+          "Conversations"
+        ],
+        "description": "Requires the buyer's or seller's session of the conversation. A message without a voice note answers 404.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private audio in the container detected at upload; never stored in the public bucket.",
+            "content": {
+              "audio/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "audio/ogg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/me/analytics": {
+      "get": {
+        "summary": "Read the measurement decision and the experiment conditions",
+        "operationId": "get_analytics",
+        "tags": [
+          "Measurement"
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsState"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          }
+        },
+        "description": "Answers with Cache-Control: no-store. The conditions depend only on the experiment and a pseudonymous key, so web and Android show the same one (TS08)."
+      },
+      "put": {
+        "summary": "Join or leave product measurement",
+        "operationId": "decide_analytics",
+        "tags": [
+          "Measurement"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        },
+        "description": "Granting with another version answers 409 analytics.consent_outdated. Leaving stops every event at once and forgets the pseudonymous key; joining again issues a new one, so old and new events cannot be joined (US51, US52)."
+      }
+    },
+    "/me/analytics/events": {
+      "post": {
+        "summary": "Report client events of the measurement plan",
+        "operationId": "report_analytics_events",
+        "tags": [
+          "Measurement"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Client"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyticsEvents"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        },
+        "description": "Validates every event against the plan before sending any (analytics.event_unknown, analytics.property_not_allowed, analytics.property_invalid, analytics.too_many_events). Without consent the batch is accepted and discarded. The API adds the client, the environment, the app version from X-UPCX-App-Version and the conditions; it never adds text, contact data or the student's identifier. 120 events every 10 minutes per student."
       }
     }
   }

@@ -1,0 +1,23 @@
+meta {
+  name: Message voice
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/messages/{{voiceMessageId}}/voice
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  X-UPCX-Client: mobile
+}
+
+docs {
+  Devuelve el audio privado de la nota de voz; solo para los dos estudiantes de la conversación.
+}
